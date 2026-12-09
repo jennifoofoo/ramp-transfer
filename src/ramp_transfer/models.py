@@ -182,6 +182,10 @@ def fit_predict(
     # the target's process id is metadata, known even before its first batch
     pids = sorted(set(source["process"]) | set(train["process"]) | set(test["process"]))
     ctx = pd.concat([source, train], ignore_index=True)
+    if len(ctx) == 0:
+        return _nan(n_test), _nan(n_test), _nan(n_test)
+    if len(ctx) < 2:
+        return _mean_only(ctx, n_test)
     x_ctx, y_ctx = _pooled_frame(ctx, features, pids), ctx["y"].to_numpy(float)
     x_te_p = _pooled_frame(test, features, pids)
 
