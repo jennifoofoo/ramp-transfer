@@ -5,6 +5,8 @@ Full run:    uv run modal run --detach modal_app.py
 Fetch:       uv run modal volume get ramp-transfer-results v2 results/
 """
 
+from pathlib import Path
+
 import modal
 
 JOBS = [
@@ -22,15 +24,19 @@ JOBS = [
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install("torch", index_url="https://download.pytorch.org/whl/cpu")
-    .pip_install("tabicl", "scikit-learn", "pandas", "matplotlib", "xlrd", "catboost")
+    .pip_install("tabicl", "scikit-learn", "pandas", "matplotlib", "xlrd", "catboost", "scipy")
     .run_commands(
         'python -c "from huggingface_hub import hf_hub_download as h; '
         "h('jingang/TabICL', 'tabicl-regressor-v2-20260212.ckpt')\""
     )
-    .add_local_dir("data/raw/concrete", remote_path="/data/raw/concrete")
     .add_local_python_source("ramp_transfer")
     .add_local_file("scripts/run_v3.py", remote_path="/root/run_v3.py")
+    .add_local_file("scripts/run_v4.py", remote_path="/root/run_v4.py")
 )
+if Path("data/raw/concrete").exists():
+    image = image.add_local_dir("data/raw/concrete", remote_path="/data/raw/concrete")
+if Path("data/raw/steelbench").exists():
+    image = image.add_local_dir("data/raw/steelbench", remote_path="/data/raw/steelbench")
 app = modal.App("ramp-transfer", image=image)
 vol = modal.Volume.from_name("ramp-transfer-results", create_if_missing=True)
 
@@ -97,6 +103,36 @@ def v3() -> None:
 def smoke() -> None:
     print(run_job.remote("synth:0.0", quick=True))
     print(run_job.remote("concrete:slag", quick=True))
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol})
+def run_v4_job(job: str, quick: bool = False) -> str:
+    from pathlib import Path
+
+    import torch
+    from run_v4 import run_job as v4
+
+    from ramp_transfer import steelbench
+
+    torch.set_num_threads(8)
+    steelbench.PATH = Path("/data/raw/steelbench/steelbench_core_open.csv")
+    out = Path("/results/v4_quick" if quick else "/results/v4")
+    vol.reload()
+    path = v4(job, quick=quick, out=out)
+    vol.commit()
+    return str(path)
+
+
+@app.local_entrypoint()
+def v4(quick: bool = False) -> None:
+    import sys
+
+    sys.path.insert(0, "scripts")
+    from run_v4 import all_jobs
+
+    jobs = all_jobs(quick=quick)
+    list(run_v4_job.map(jobs, [quick] * len(jobs)))
+    print("finished", len(jobs), "v4 jobs")
 
 
 @app.local_entrypoint()
