@@ -9,6 +9,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
@@ -62,12 +63,18 @@ def _pooled_frame(df: pd.DataFrame, features: list[str], process_ids: list[int])
     return np.hstack([df[features].to_numpy(float), onehot])
 
 
-def _gp(x_tr, y_tr, x_te, restarts: int = 2) -> Prediction:
-    sc = StandardScaler().fit(x_tr)
-    kernel = ConstantKernel() * RBF(np.ones(x_tr.shape[1])) + WhiteKernel(0.1)
-    gp = GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=restarts, random_state=0)
-    gp.fit(sc.transform(x_tr), y_tr)
-    mu, sd = gp.predict(sc.transform(x_te), return_std=True)
+def _gp(x_tr, y_tr, x_te, restarts: int = 1, n_scale: int | None = None) -> Prediction:
+    imp = SimpleImputer(strategy="median").fit(x_tr)
+    x_tr, x_te = imp.transform(x_tr), imp.transform(x_te)
+    k = x_tr.shape[1] if n_scale is None else n_scale
+    sc = StandardScaler().fit(x_tr[:, :k])
+    tr_s = np.hstack([sc.transform(x_tr[:, :k]), x_tr[:, k:]])
+    te_s = np.hstack([sc.transform(x_te[:, :k]), x_te[:, k:]])
+    n_restarts = 0 if len(x_tr) > 250 else restarts
+    kernel = ConstantKernel() * RBF(np.ones(tr_s.shape[1])) + WhiteKernel(0.1)
+    gp = GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=n_restarts, random_state=0)
+    gp.fit(tr_s, y_tr)
+    mu, sd = gp.predict(te_s, return_std=True)
     z = 1.2816  # 80 % normal interval
     return mu, mu - z * sd, mu + z * sd
 
@@ -186,7 +193,7 @@ def fit_predict(
         return m.fit(x_ctx, y_ctx).predict(x_te_p), _nan(n_test), _nan(n_test)
 
     if method == "gp_pooled":
-        return _gp(x_ctx, y_ctx, x_te_p)
+        return _gp(x_ctx, y_ctx, x_te_p, n_scale=len(features))
 
     if method == "catboost_pooled":
         return _catboost().fit(x_ctx, y_ctx).predict(x_te_p), _nan(n_test), _nan(n_test)
