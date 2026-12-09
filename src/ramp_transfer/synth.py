@@ -23,6 +23,14 @@ class Family:
     rho: float
 
 
+@dataclass
+class MultiSourceFamily:
+    source: pd.DataFrame
+    target: pd.DataFrame
+    source_rhos: dict[int, float]
+    meta_coupled: bool
+
+
 class _RandomFn:
     """Smooth process response: main effects plus mild curvature and interactions."""
 
@@ -104,3 +112,52 @@ def make_family(
     sources = [_frame(rng, fn, n_per_source, k, noise) for k, fn in enumerate(src_fns)]
     target = _frame(rng, tgt_fn, n_target, n_sources, noise)
     return Family(pd.concat(sources, ignore_index=True), target, rho)
+
+
+def _frame_with_shift(rng, signal, n, pid, noise, shift, scale_sd=0.08, offset_sd=0.15):
+    x = rng.normal(shift, 1.0, size=(n, len(SHARED)))
+    own = rng.normal(0, 1, size=(n, len(OWN)))
+    beta = rng.normal(0, 0.25, size=len(OWN))
+    scale = 1.0 + rng.normal(0, scale_sd)
+    offset = rng.normal(0, offset_sd)
+    y_clean = scale * signal(x)
+    df = pd.DataFrame(np.hstack([x, own]), columns=FEATURES)
+    df["process"] = pid
+    df["group"] = f"src_{pid}"
+    df["y_clean"] = y_clean
+    df["y"] = y_clean + offset + own @ beta + rng.normal(0, noise, size=n)
+    return df
+
+
+def make_multi_source(
+    source_rhos: list[float],
+    n_per_source: int = 80,
+    n_target: int = 120,
+    noise: float = 0.15,
+    meta_coupled: bool = True,
+    seed: int = 0,
+) -> MultiSourceFamily:
+    """One target plus K sources with known functional similarities `source_rhos`."""
+    rng = np.random.default_rng(seed)
+    ref = rng.normal(0, 1, size=(4000, len(SHARED)))
+    f_tgt = _Mix([(1.0, _RandomFn(rng))], ref)
+    tgt_shift = rng.normal(0, 1.0, size=len(SHARED))
+    tgt_shift = tgt_shift / (np.linalg.norm(tgt_shift) + 1e-8) * 1.5
+
+    sources, rho_map = [], {}
+    for k, rho in enumerate(source_rhos):
+        g_k = _Orthogonal(_RandomFn(rng), [f_tgt], ref)
+        fn_k = _Mix([(rho, f_tgt), (np.sqrt(max(0.0, 1 - rho**2)), g_k)], ref)
+        if meta_coupled:
+            eps = rng.normal(0, 1.0, size=len(SHARED))
+            eps = eps - (eps @ tgt_shift) / (tgt_shift @ tgt_shift + 1e-8) * tgt_shift
+            eps = eps / (np.linalg.norm(eps) + 1e-8) * 1.5
+            shift_k = rho * tgt_shift + np.sqrt(max(0.0, 1 - rho**2)) * eps
+        else:
+            shift_k = rng.normal(0, 1.0, size=len(SHARED))
+        sources.append(_frame_with_shift(rng, fn_k, n_per_source, k, noise, shift_k))
+        rho_map[k] = float(rho)
+
+    target = _frame_with_shift(rng, f_tgt, n_target, len(source_rhos), noise, tgt_shift)
+    target["group"] = "target"
+    return MultiSourceFamily(pd.concat(sources, ignore_index=True), target, rho_map, meta_coupled)
