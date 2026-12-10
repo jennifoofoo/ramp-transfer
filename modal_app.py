@@ -33,6 +33,7 @@ image = (
     .add_local_file("scripts/run_v3.py", remote_path="/root/run_v3.py")
     .add_local_file("scripts/run_v4.py", remote_path="/root/run_v4.py")
     .add_local_file("scripts/run_v5.py", remote_path="/root/run_v5.py")
+    .add_local_file("scripts/run_v6.py", remote_path="/root/run_v6.py")
 )
 if Path("data/raw/concrete").exists():
     image = image.add_local_dir("data/raw/concrete", remote_path="/data/raw/concrete")
@@ -168,6 +169,37 @@ def v5(quick: bool = False) -> None:
     jobs = all_jobs(quick=quick)
     list(run_v5_job.map(jobs, [quick] * len(jobs)))
     print("finished", len(jobs), "v5 jobs")
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol})
+def run_v6_job(job: str, quick: bool = False) -> str:
+    from pathlib import Path
+
+    import torch
+    from run_v6 import run_job as v6
+
+    from ramp_transfer import pharma, steelbench
+
+    torch.set_num_threads(8)
+    steelbench.PATH = Path("/data/raw/steelbench/steelbench_core_open.csv")
+    pharma.DIR = Path("/data/raw/pharma")
+    out = Path("/results/v6_quick" if quick else "/results/v6")
+    vol.reload()
+    path = v6(job, quick=quick, out=out)
+    vol.commit()
+    return str(path)
+
+
+@app.local_entrypoint()
+def v6(quick: bool = False) -> None:
+    import sys
+
+    sys.path.insert(0, "scripts")
+    from run_v6 import all_jobs
+
+    jobs = all_jobs(quick=quick)
+    list(run_v6_job.map(jobs, [quick] * len(jobs)))
+    print("finished", len(jobs), "v6 jobs")
 
 
 @app.local_entrypoint()

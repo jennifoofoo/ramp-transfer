@@ -4,7 +4,7 @@ Kurze Liste der Paper, aus denen einzelne Bausteine übernommen wurden oder die 
 
 ## Tabular Foundation Models (Skalierung & Alternativen)
 - **FirePFN: Fast In-Context Representation Encoding For Scaling Tabular PFNs** — Koch, Mladenovic, Lindauer, Tischler, Wever (Dez 2026), https://arxiv.org/abs/2612.05628, Code: https://github.com/LUH-AI/FirePFN (BSD-3-Clause)
-  Offenes Tabular-FM mit linearem Hybrid-Backbone (Mamba-3 SSM + Gated Linear Attention + Gated DeltaNet) statt quadratischer Row-Attention. Skaliert auf Millionen Kontextzeilen und bringt einen `FirePFNRegressor` mit 999 Quantilen mit (trainiert auf demselben TabICLv2-`graph_scm`-Prior; braucht Linux + CUDA-GPU). Spannend als zweites offenes TFM neben TabICL und für große historische Bibliotheken.
+  Offenes Tabular-FM mit linearem Hybrid-Backbone (Mamba-3 SSM + Gated Linear Attention + Gated DeltaNet) statt quadratischer Row-Attention. Skaliert auf Millionen Kontextzeilen und bringt einen `FirePFNRegressor` mit 999 Quantilen mit (trainiert auf demselben TabICLv2-`graph_scm`-Prior; braucht Linux + CUDA-GPU; Stand Dez 2026 liegt auf HF erst `fire-pfn.ckpt` für Klassifikation, `fire-pfn-regressor.ckpt` ist noch `# TODO`). Spannend als zweites offenes TFM neben TabICL und für große historische Bibliotheken.
 
 ## Kontext- und Nachbarauswahl vor Batch 1
 - **CRUMB** — Heredge, Villani, Deshpande (Juni 2026), https://arxiv.org/abs/2606.11473
