@@ -7,3 +7,4 @@ data/raw/
 results/*.log
 results/partial*/
 catboost_info/
+results/*_quick/

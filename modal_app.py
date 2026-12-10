@@ -24,7 +24,7 @@ JOBS = [
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install("torch", index_url="https://download.pytorch.org/whl/cpu")
-    .pip_install("tabicl", "scikit-learn", "pandas", "matplotlib", "xlrd", "catboost", "scipy")
+    .pip_install("tabicl", "scikit-learn", "pandas", "matplotlib", "xlrd", "catboost", "scipy", "fastapi[standard]")
     .run_commands(
         'python -c "from huggingface_hub import hf_hub_download as h; '
         "h('jingang/TabICL', 'tabicl-regressor-v2-20260212.ckpt')\""
@@ -34,6 +34,7 @@ image = (
     .add_local_file("scripts/run_v4.py", remote_path="/root/run_v4.py")
     .add_local_file("scripts/run_v5.py", remote_path="/root/run_v5.py")
     .add_local_file("scripts/run_v6.py", remote_path="/root/run_v6.py")
+    .add_local_file("scripts/run_v7.py", remote_path="/root/run_v7.py")
 )
 if Path("data/raw/concrete").exists():
     image = image.add_local_dir("data/raw/concrete", remote_path="/data/raw/concrete")
@@ -43,6 +44,7 @@ if Path("data/raw/pharma").exists():
     image = image.add_local_dir("data/raw/pharma", remote_path="/data/raw/pharma")
 app = modal.App("ramp-transfer", image=image)
 vol = modal.Volume.from_name("ramp-transfer-results", create_if_missing=True)
+progress = modal.Dict.from_name("ramp-transfer-progress", create_if_missing=True)  # live job status
 
 
 @app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol})
@@ -200,6 +202,232 @@ def v6(quick: bool = False) -> None:
     jobs = all_jobs(quick=quick)
     list(run_v6_job.map(jobs, [quick] * len(jobs)))
     print("finished", len(jobs), "v6 jobs")
+
+
+V7_OUT = Path("/results/v7")
+vllm_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install("vllm")
+    .env({"HF_XET_HIGH_PERFORMANCE": "1", "HF_HOME": "/hf"})
+)
+hf_vol = modal.Volume.from_name("hf-cache", create_if_missing=True)
+sandbox_image = modal.Image.debian_slim(python_version="3.12").pip_install("numpy", "pandas")
+
+
+def sandbox_runner(code: str, frames: dict[str, str]) -> dict[str, str]:
+    """Run LLM-written feature code in a network-less Modal Sandbox; only feature columns go in."""
+    from ramp_transfer.agents import CODE_HARNESS
+
+    sb_app = modal.App.lookup("ramp-transfer-sandbox", create_if_missing=True)
+    sb = modal.Sandbox.create(app=sb_app, image=sandbox_image, block_network=True, timeout=180, cpu=1)
+    try:
+        sb.exec("mkdir", "-p", "/w").wait()
+        files = {"code.py": code, "harness.py": CODE_HARNESS} | {f"{k}.csv": v for k, v in frames.items()}
+        for name, text in files.items():
+            with sb.open(f"/w/{name}", "w") as f:
+                f.write(text)
+        p = sb.exec("python", "/w/harness.py", "/w/code.py", "/w", timeout=120)
+        p.wait()
+        if p.returncode != 0:
+            raise RuntimeError(p.stderr.read()[-500:])
+        out = {}
+        for k in frames:
+            with sb.open(f"/w/{k}_out.csv", "r") as f:
+                out[k] = f.read()
+        return out
+    finally:
+        sb.terminate()
+
+
+def _v7_paths() -> None:
+    from ramp_transfer import pharma, steelbench
+
+    steelbench.PATH = Path("/data/raw/steelbench/steelbench_core_open.csv")
+    pharma.DIR = Path("/data/raw/pharma")
+
+
+@app.cls(image=vllm_image, gpu="H100", volumes={"/hf": hf_vol}, timeout=3 * 3600, scaledown_window=900)
+class LLMWorker:
+    model: str = modal.parameter()
+
+    @modal.enter()
+    def load(self) -> None:
+        import time
+
+        from huggingface_hub import snapshot_download
+        from vllm import LLM
+
+        self.think = self.model.endswith(":think")
+        name = self.model.removesuffix(":think")
+        for attempt in range(6):  # HF drops connections now and then; load from local dir afterwards
+            try:
+                path = snapshot_download(name, ignore_patterns=["*.pth", "original/*"])
+                break
+            except Exception:
+                if attempt == 5:
+                    raise
+                time.sleep(20 * (attempt + 1))
+        hf_vol.commit()
+        kw = {"max_model_len": 16384, "gpu_memory_utilization": 0.9}
+        if "Mistral" in name:
+            kw |= {"tokenizer_mode": "mistral", "config_format": "mistral", "load_format": "mistral"}
+            kw |= {"limit_mm_per_prompt": {"image": 0}}
+        self.llm = LLM(path, **kw)
+
+    @modal.method()
+    def chat(self, prompts: list[str], temperature: float = 0.6, max_tokens: int = 8192) -> list[str]:
+        from vllm import SamplingParams
+
+        sp = SamplingParams(temperature=temperature, max_tokens=max_tokens, seed=0)
+        msgs = [[{"role": "user", "content": p}] for p in prompts]
+        try:  # Qwen3 hybrid thinking: off by default, on for the ":think" variant
+            outs = self.llm.chat(msgs, sp, chat_template_kwargs={"enable_thinking": self.think})
+        except (TypeError, ValueError):
+            outs = self.llm.chat(msgs, sp)
+        return [o.outputs[0].text for o in outs]
+
+
+@app.function(cpu=4, memory=8192, timeout=3600, volumes={"/results": vol})
+def v7_prepare(dataset: str, family: str, seed: int) -> dict:
+    _v7_paths()
+    from run_v7 import prepare
+
+    return prepare(dataset, family, seed)
+
+
+@app.function(cpu=4, memory=8192, timeout=3600)
+def v7_feedback(dataset: str, family: str, seed: int, answer: str) -> dict:
+    _v7_paths()
+    from run_v7 import a3_feedback
+
+    return a3_feedback(dataset, family, seed, answer)
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol}, max_containers=40)
+def v7_eval(task: tuple, model: str, answers: dict, r1: dict, quick: bool, out: Path) -> str:
+    import torch
+
+    torch.set_num_threads(8)
+    _v7_paths()
+    from run_v7 import evaluate_agent
+
+    vol.reload()
+    p = evaluate_agent(task, model, answers, r1, quick, out, runner=sandbox_runner)
+    vol.commit()
+    progress[f"{out.name}/{p.stem}"] = "done"
+    return str(p)
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol}, max_containers=30)
+def v7_baseline(dataset: str, family: str, seed: int, quick: bool, out: Path) -> str:
+    import torch
+
+    torch.set_num_threads(8)
+    _v7_paths()
+    from run_v7 import run_baselines
+
+    vol.reload()
+    p = run_baselines(dataset, family, seed, quick, out)
+    vol.commit()
+    progress[f"{out.name}/{p.stem}"] = "done"
+    return str(p)
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol}, max_containers=20)
+def v7_distill(dataset: str, family: str, quick: bool, out: Path) -> str:
+    import torch
+
+    torch.set_num_threads(8)
+    _v7_paths()
+    from run_v7 import run_distill
+
+    vol.reload()
+    p = run_distill(dataset, family, quick, out)
+    vol.commit()
+    progress[f"{out.name}/{p.stem}"] = "done"
+    return str(p)
+
+
+def _v7_cpu_map(fn, *iters):
+    remote = {"prepare": v7_prepare, "a3_feedback": v7_feedback, "evaluate_agent": v7_eval}[fn.__name__]
+    return remote.map(*iters)
+
+
+@app.function(cpu=1, timeout=12 * 3600, volumes={"/results": vol})
+def v7_model(model: str, tasks: list, quick: bool, out: Path) -> str:
+    _v7_paths()
+    from run_v7 import run_model
+
+    small = ("Qwen3-8B", "phi-4")  # fit in 48 GB with KV cache
+    gpu = "L40S" if any(s in model for s in small) else "H100"
+    worker = LLMWorker.with_options(gpu=gpu)(model=model)
+    progress[f"{out.name}/llm_{model}"] = f"running on {gpu}"
+    run_model(model, tasks, lambda ps: worker.chat.remote(ps), quick, out, cpu_map=_v7_cpu_map)
+    vol.commit()
+    progress[f"{out.name}/llm_{model}"] = "done"
+    return f"{model} done"
+
+
+@app.function(cpu=1, timeout=20 * 3600, volumes={"/results": vol})
+def v7_orchestrate(quick: bool = False, models: str = "") -> None:
+    _v7_paths()
+    from run_v7 import MODELS, all_tasks, distill_jobs
+
+    out = Path("/results/v7_quick") if quick else V7_OUT
+    tasks = [tuple(t) for t in all_tasks(quick)]
+    chosen = [m for m in models.split(",") if m] or (MODELS[:1] if quick else MODELS)
+    calls = [v7_baseline.spawn(*t, quick, out) for t in tasks]
+    calls += [v7_distill.spawn(d, f, quick, out) for d, f in distill_jobs(quick)]
+    calls += [v7_model.spawn(m, tasks, quick, out) for m in chosen]
+    for c in calls:
+        try:
+            print(c.get(), flush=True)
+        except Exception as e:  # one failing model must not kill the others
+            print("FAILED:", repr(e)[:500], flush=True)
+
+
+@app.local_entrypoint()
+def v7(quick: bool = False, models: str = "") -> None:
+    v7_orchestrate.remote(quick, models)
+
+
+@app.local_entrypoint()
+def status(prefix: str = "v7") -> None:
+    items = sorted((k, v) for k, v in progress.items() if k.startswith(prefix))
+    print("\n".join(f"{k}: {v}" for k, v in items) or "nothing yet")
+    print(sum(v == "done" for _, v in items), "done")
+
+
+# Demo API (scales to zero, costs nothing while idle): uv run modal deploy modal_app.py
+@app.function(cpu=8, memory=8192, timeout=900, scaledown_window=120, max_containers=2)
+@modal.asgi_app()
+def predictor_api():
+    import pandas as pd
+    import torch
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+
+    from ramp_transfer.predictor import predict
+
+    torch.set_num_threads(8)
+    _v7_paths()
+    api = FastAPI(title="ramp-transfer predictor")
+
+    class Request(BaseModel):
+        dataset: str = "pharma"
+        batches: list[dict] = []
+        query: list[dict]
+        spec_min: float | None = None
+        fast: bool = False
+        exclude_family: str | None = None
+
+    @api.post("/predict")
+    def _predict(req: Request) -> dict:
+        return predict(
+            req.dataset, pd.DataFrame(req.batches), pd.DataFrame(req.query), req.spec_min, req.fast, req.exclude_family
+        )
+
+    return api
 
 
 @app.local_entrypoint()
