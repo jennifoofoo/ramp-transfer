@@ -32,11 +32,14 @@ image = (
     .add_local_python_source("ramp_transfer")
     .add_local_file("scripts/run_v3.py", remote_path="/root/run_v3.py")
     .add_local_file("scripts/run_v4.py", remote_path="/root/run_v4.py")
+    .add_local_file("scripts/run_v5.py", remote_path="/root/run_v5.py")
 )
 if Path("data/raw/concrete").exists():
     image = image.add_local_dir("data/raw/concrete", remote_path="/data/raw/concrete")
 if Path("data/raw/steelbench").exists():
     image = image.add_local_dir("data/raw/steelbench", remote_path="/data/raw/steelbench")
+if Path("data/raw/pharma").exists():
+    image = image.add_local_dir("data/raw/pharma", remote_path="/data/raw/pharma")
 app = modal.App("ramp-transfer", image=image)
 vol = modal.Volume.from_name("ramp-transfer-results", create_if_missing=True)
 
@@ -133,6 +136,38 @@ def v4(quick: bool = False) -> None:
     jobs = all_jobs(quick=quick)
     list(run_v4_job.map(jobs, [quick] * len(jobs)))
     print("finished", len(jobs), "v4 jobs")
+
+
+@app.function(cpu=8, memory=8192, timeout=4 * 3600, volumes={"/results": vol})
+def run_v5_job(job: str, quick: bool = False) -> str:
+    from pathlib import Path
+
+    import torch
+    from run_v5 import run_job as v5
+
+    from ramp_transfer import concrete, pharma, steelbench
+
+    torch.set_num_threads(8)
+    concrete.PATH = Path("/data/raw/concrete/Concrete_Data.xls")
+    steelbench.PATH = Path("/data/raw/steelbench/steelbench_core_open.csv")
+    pharma.DIR = Path("/data/raw/pharma")
+    out = Path("/results/v5_quick" if quick else "/results/v5")
+    vol.reload()
+    path = v5(job, quick=quick, out=out)
+    vol.commit()
+    return str(path)
+
+
+@app.local_entrypoint()
+def v5(quick: bool = False) -> None:
+    import sys
+
+    sys.path.insert(0, "scripts")
+    from run_v5 import all_jobs
+
+    jobs = all_jobs(quick=quick)
+    list(run_v5_job.map(jobs, [quick] * len(jobs)))
+    print("finished", len(jobs), "v5 jobs")
 
 
 @app.local_entrypoint()
