@@ -143,14 +143,14 @@ def run_pharma_active(target_family: str, quick: bool, out: Path) -> Path:
                         run_active_curve(
                             ctx,
                             tgt,
-                            feats,
                             te_idx,
+                            feats,
                             strategy=strat,
-                            max_n=max_n,
-                            eval_ns=eval_ns,
                             method="tabicl_transfer",
+                            max_n=max_n,
+                            eval_ns=tuple(eval_ns),
                             seed=2000 * sp + rep,
-                            meta={
+                            tag={
                                 "dataset": "pharma",
                                 "target": target_family,
                                 "split": sp,
