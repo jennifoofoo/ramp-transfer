@@ -5,8 +5,9 @@ import pandas as pd
 import pytest
 
 from ramp_transfer.conformal import cv_plus
-from ramp_transfer.experiment import Config, run, split_target
-from ramp_transfer.synth import FEATURES, make_family
+from ramp_transfer.experiment import Config, _sample_train_idx, run, split_target
+from ramp_transfer.models import fit_predict
+from ramp_transfer.synth import FEATURES, make_family, make_multi_source
 
 
 def _tabicl_cached() -> bool:
@@ -100,3 +101,29 @@ def test_transfer_methods_work_with_zero_target_batches():
 
 def test_runner_smoke_catboost():
     _smoke(["catboost_target", "catboost_pooled"])
+
+
+def test_gp_pooled_does_not_explode_at_n1():
+    fam = make_multi_source([0.95, 0.9], n_per_source=60, n_target=60, meta_coupled=True, seed=0)
+    te = fam.target.iloc[:30].reset_index(drop=True)
+    tr1 = fam.target.iloc[30:31].reset_index(drop=True)
+    mu1 = fit_predict("gp_pooled", fam.source, tr1, te, FEATURES)[0]
+    rmse1 = float(np.sqrt(np.mean((mu1 - te["y"]) ** 2)) / te["y"].std())
+    assert rmse1 < 0.75
+
+
+def test_group_sampling_picks_distinct_groups():
+    df = pd.DataFrame({"g": np.repeat(np.arange(10), 4), "y": np.arange(40, dtype=float)})
+    pool = np.arange(20, 40)  # groups 5..9
+    idx = _sample_train_idx(df, pool, 4, np.random.default_rng(0), "g")
+    assert len(idx) == 4
+    assert set(idx).issubset(pool)
+    assert df.iloc[idx]["g"].nunique() == 4
+
+
+def test_multi_source_deterministic_and_shapes():
+    a = make_multi_source([0.9, 0.3, -0.5], n_per_source=20, n_target=30, meta_coupled=True, seed=2)
+    b = make_multi_source([0.9, 0.3, -0.5], n_per_source=20, n_target=30, meta_coupled=True, seed=2)
+    pd.testing.assert_frame_equal(a.source, b.source)
+    pd.testing.assert_frame_equal(a.target, b.target)
+    assert len(a.source) == 60 and len(a.target) == 30

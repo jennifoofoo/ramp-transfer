@@ -1,45 +1,51 @@
 # ramp-transfer
 
-When a plant starts a new product or material, there is no history yet. The first batches are trial and error, and quality models only become useful after dozens of runs.
+Work in progress.
 
-This repo tests whether that can be shortened: can a tabular foundation model (TabICL, TabPFN) predict the quality of a **new product or process from very few batches** if it gets batches from **related products or process steps** as context?
+When a plant starts a new product, there is no data for it yet, so the first batches are mostly trial and error. I'm looking at whether a tabular foundation model (TabICL) can predict the quality of a new product from a handful of batches if it also gets batches from related products as context.
 
-## Questions
-1. Does context from related products cut the error for the first 1 to 20 batches, with honest uncertainty intervals?
-2. When does transfer hurt, i.e. how similar do the neighbors have to be?
-3. Can we tell which neighbors to trust **before the first batch**, from metadata only? (v4)
-4. If the model picks the next trial batch itself, how many trial batches does that save? (v4)
+## What I'm looking at
+- Does history from related products reduce the error over the first 1–20 batches?
+- When does it hurt, e.g. when the "related" products are not actually related?
+- Can good neighbours be picked from metadata before the first batch exists?
+- Are the prediction intervals reliable enough for a release decision?
+- What does a pipeline around the model add compared to using the open-source model as is (all history in, raw features, raw quantiles)?
 
-## Status
-- **v1/v2:** synthetic process families with a similarity knob plus real data (UCI concrete, NMC622 calendering). Summary in `results/v2/summary.md`.
-- **v3:** robustness check on concrete with bootstrap CIs and TabPFN as second model. Summary in `results/v3/summary.md`.
-- Short version: related data is the lever, the model is a small extra. With 1 to 5 batches the error drops by 35 to 70 % against the best model without prior data. Unrelated neighbors make it worse, and that does not show in the first batches.
-- **v4 (next):** neighbor selection before batch 1 and choosing the first batches. Spec in `docs/specs/v4-nachbarwahl-und-erste-batches.md`, dataset candidates in `docs/datasets-next.md`.
+Data: [SteelBench v1.0](https://zenodo.org/records/18530558) (steel grades, literature data), [Žagar & Mihelič](https://doi.org/10.6084/m9.figshare.c.5645578) (pharma production, 1,005 batches) and UCI concrete. Raw files go to `data/raw/` and are not in the repo.
 
-## Methods compared
-- A: gradient boosting, target batches only
-- B: Gaussian process, target batches only
-- C: TabICL, target batches only
-- D: TabICL with neighbor batches in context (+ process one-hot)
-- E: gradient boosting on pooled neighbor + target batches
-- F, G, H (v2+): correction model, multi-task GP, gated transfer
+## What it looks like so far
 
-Intervals: 80 % CV+ (conformal) for every method, plus native TabICL quantiles and GP intervals.
+![first batches and library size](results/figures/first_batches.png)
+
+- Pharma: with history from other products the error after one batch is about 27 % lower than with the new product's batches alone. Using all history and the selected context give about the same result there.
+- Steel: before the first heat, metallurgy features plus MMD-selected neighbours are about 24 % better than raw features with all history. After 3 batches the gap is small.
+- More historical products help the cold start in both datasets (right). Steel is noisy literature data, so the absolute error stays high.
+
+![abstention, intervals, release](results/figures/intervals_release.png)
+
+- If only unrelated history is available, refusing it (abstention) is better than using it. When good and unrelated sources are mixed, abstention costs a bit of accuracy.
+- Raw TabICL quantiles cover 75–77 % instead of 80 %. CV+ fixes that from about 5 batches on.
+- As a release rule (lower bound ≥ spec) this lowers the out-of-spec batches released on pharma from 2.7 % to 0.7 % at n=5. On steel the difference is small.
+
+Things that did not work: choosing the next batch by model uncertainty was not better than random. Physics features did nothing on pharma.
+
+More numbers: `results/v4/summary.md`, CSVs in `results/v5/` and `results/v6/`.
+
+## Next
+- LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
+- Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
+- A clean dataset from a single plant with low measurement noise. SteelBench is too noisy for a real "batches saved" number.
+- FirePFN as a second open model once regression weights are released. TabPFN is skipped (licence token).
 
 ## Run
 ```bash
 uv sync
-uv run python scripts/run_synth.py --quick   # smoke run, ~1 min
-uv run modal run --detach modal_app.py       # v2 jobs on Modal, results in volume ramp-transfer-results
-```
-Real data goes to `data/raw/` and is not part of the repo.
-
-## Check
-```bash
+uv run python scripts/run_v6.py --quick       # CPU, a few minutes
+uv run python scripts/run_v7.py --quick       # CPU, dummy LLM
+uv run modal run --detach modal_app.py::v7    # full run on Modal
+uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
 ```
+Test batches never go into context, training, selection or calibration (`tests/`).
 
-## Notes
-- TabICL weights (`jingang/TabICL`, BSD-3, ~114 MB) download from Hugging Face on first use.
-- TabPFN needs a licence token and only runs locally.
-- No LightGBM: on macOS its OpenMP runtime deadlocks next to PyTorch. Use sklearn's `HistGradientBoostingRegressor`.
+No LightGBM: its OpenMP runtime deadlocks next to PyTorch on macOS.

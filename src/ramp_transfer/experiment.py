@@ -35,6 +35,21 @@ def _coverage(y, lo, hi) -> tuple[float, float]:
     return float(np.mean((y >= lo) & (y <= hi))), float(np.mean(hi - lo))
 
 
+def _sample_train_idx(
+    target: pd.DataFrame, pool_idx: np.ndarray, n: int, rng: np.random.Generator, group_col: str | None
+) -> np.ndarray:
+    if n == 0:
+        return np.array([], dtype=int)
+    if group_col is None or group_col not in target.columns:
+        return rng.choice(pool_idx, n, replace=False)
+    pool_df = target.iloc[pool_idx]
+    groups = pool_df[group_col].unique()
+    if len(groups) < n:
+        return rng.choice(pool_idx, n, replace=False)
+    picked = rng.choice(groups, n, replace=False)
+    return np.array([int(rng.choice(pool_idx[pool_df[group_col].to_numpy() == g])) for g in picked], dtype=int)
+
+
 def learning_curve(
     source: pd.DataFrame,
     target: pd.DataFrame,
@@ -43,6 +58,7 @@ def learning_curve(
     tag: dict,
     test_idx: np.ndarray | None = None,
     verbose: bool = True,
+    group_col: str | None = None,
 ) -> list[dict]:
     """Draw n target batches per rep; test on fixed test_idx, or on the rest of the target if None."""
     all_idx = np.arange(len(target))
@@ -52,7 +68,7 @@ def learning_curve(
     for n in cfg.n_list:
         for rep in range(cfg.reps):
             rng = np.random.default_rng(cfg.seed * 100_000 + n * 1000 + rep)
-            tr_idx = rng.choice(pool_idx, n, replace=False)
+            tr_idx = _sample_train_idx(target, pool_idx, n, rng, group_col)
             te_idx = np.setdiff1d(pool_idx, tr_idx) if test_idx is None else test_idx
             train = target.iloc[tr_idx].reset_index(drop=True)
             test = target.iloc[te_idx].reset_index(drop=True)

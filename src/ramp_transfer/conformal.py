@@ -36,3 +36,14 @@ def cv_plus(
     lower = np.sort(lo_terms, axis=0)[i_lo] if i_lo >= 0 else np.full(len(test), -np.inf)
     upper = np.sort(hi_terms, axis=0)[i_hi] if i_hi < n else np.full(len(test), np.inf)
     return lower, upper
+
+
+def interval_metrics(y_true: np.ndarray, lo: np.ndarray, hi: np.ndarray, scale: float) -> tuple[float, float]:
+    """Return (empirical coverage, normalized median width) ignoring non-finite bounds."""
+    finite = np.isfinite(lo) & np.isfinite(hi)
+    if not np.any(finite):
+        return float("nan"), float("nan")
+    cov = float(np.mean((y_true[finite] >= lo[finite]) & (y_true[finite] <= hi[finite])))
+    width = float(np.median(hi[finite] - lo[finite]) / max(scale, 1e-8))
+    return cov, width
+

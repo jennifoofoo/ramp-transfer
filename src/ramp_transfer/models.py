@@ -9,6 +9,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
@@ -24,6 +25,7 @@ METHODS = [
     "tabicl_gated",
     "catboost_target",
     "catboost_pooled",
+    "catboost_weighted",
 ]
 EXTRA_METHODS = ["tabpfn_transfer"]  # needs a TabPFN licence token, run locally
 LABELS = {
@@ -37,6 +39,7 @@ LABELS = {
     "tabicl_gated": "H: TabICL mit Schutzschalter",
     "catboost_target": "I: CatBoost, nur Ziel",
     "catboost_pooled": "J: CatBoost gepoolt",
+    "catboost_weighted": "L: CatBoost gepoolt (Ziel hochgewichtet)",
     "tabpfn_transfer": "K: TabPFN + Nachbarn im Kontext",
 }
 NO_CONFORMAL = {"tabicl_gated"}  # too expensive to wrap in CV+
@@ -62,12 +65,18 @@ def _pooled_frame(df: pd.DataFrame, features: list[str], process_ids: list[int])
     return np.hstack([df[features].to_numpy(float), onehot])
 
 
-def _gp(x_tr, y_tr, x_te, restarts: int = 2) -> Prediction:
-    sc = StandardScaler().fit(x_tr)
-    kernel = ConstantKernel() * RBF(np.ones(x_tr.shape[1])) + WhiteKernel(0.1)
-    gp = GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=restarts, random_state=0)
-    gp.fit(sc.transform(x_tr), y_tr)
-    mu, sd = gp.predict(sc.transform(x_te), return_std=True)
+def _gp(x_tr, y_tr, x_te, restarts: int = 1, n_scale: int | None = None) -> Prediction:
+    imp = SimpleImputer(strategy="median", keep_empty_features=True).fit(x_tr)
+    x_tr, x_te = imp.transform(x_tr), imp.transform(x_te)
+    k = x_tr.shape[1] if n_scale is None else n_scale
+    sc = StandardScaler().fit(x_tr[:, :k])
+    tr_s = np.hstack([sc.transform(x_tr[:, :k]), x_tr[:, k:]])
+    te_s = np.hstack([sc.transform(x_te[:, :k]), x_te[:, k:]])
+    n_restarts = 0 if len(x_tr) > 250 else restarts
+    kernel = ConstantKernel() * RBF(np.ones(tr_s.shape[1])) + WhiteKernel(0.1)
+    gp = GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=n_restarts, random_state=0)
+    gp.fit(tr_s, y_tr)
+    mu, sd = gp.predict(te_s, return_std=True)
     z = 1.2816  # 80 % normal interval
     return mu, mu - z * sd, mu + z * sd
 
@@ -175,6 +184,10 @@ def fit_predict(
     # the target's process id is metadata, known even before its first batch
     pids = sorted(set(source["process"]) | set(train["process"]) | set(test["process"]))
     ctx = pd.concat([source, train], ignore_index=True)
+    if len(ctx) == 0:
+        return _nan(n_test), _nan(n_test), _nan(n_test)
+    if len(ctx) < 2:
+        return _mean_only(ctx, n_test)
     x_ctx, y_ctx = _pooled_frame(ctx, features, pids), ctx["y"].to_numpy(float)
     x_te_p = _pooled_frame(test, features, pids)
 
@@ -186,10 +199,17 @@ def fit_predict(
         return m.fit(x_ctx, y_ctx).predict(x_te_p), _nan(n_test), _nan(n_test)
 
     if method == "gp_pooled":
-        return _gp(x_ctx, y_ctx, x_te_p)
+        return _gp(x_ctx, y_ctx, x_te_p, n_scale=len(features))
 
     if method == "catboost_pooled":
         return _catboost().fit(x_ctx, y_ctx).predict(x_te_p), _nan(n_test), _nan(n_test)
+
+    if method == "catboost_weighted":
+        # Upweight target batches so n=1..5 rows are not drowned out by hundreds of source rows
+        w = np.ones(len(ctx), dtype=float)
+        if n > 0 and len(source) > 0:
+            w[len(source) :] = min(50.0, max(1.0, len(source) / n))
+        return _catboost().fit(x_ctx, y_ctx, sample_weight=w).predict(x_te_p), _nan(n_test), _nan(n_test)
 
     if method == "tabpfn_transfer":
         return _tabpfn_fit_predict(x_ctx, y_ctx, x_te_p)
