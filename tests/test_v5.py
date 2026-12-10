@@ -23,6 +23,7 @@ def test_pharma_loader_and_lot_split():
     if not (PHARMA_DIR / "Laboratory.csv").exists():
         pytest.skip("Pharma dataset not downloaded locally")
     df = load_pharma()
+    assert df.columns.is_unique
     fams = target_families(df)
     assert len(fams) >= 6
     src, tgt = split_family(df, fams[0])

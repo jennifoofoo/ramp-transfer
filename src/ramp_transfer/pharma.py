@@ -56,7 +56,7 @@ def load_pharma(data_dir: Path | None = None, target_col: str = "dissolution_av"
     fams = sorted(df["family"].unique())
     fam_map = {f: i for i, f in enumerate(fams)}
     df["process"] = df["family"].map(fam_map).astype(int)
-    keep = FEATURES + META_COLS + ["y", "family", "process", "api_lot", "batch"]
+    keep = list(dict.fromkeys(FEATURES + META_COLS + ["y", "family", "process", "api_lot", "batch"]))
     return df[keep].reset_index(drop=True)
 
 
