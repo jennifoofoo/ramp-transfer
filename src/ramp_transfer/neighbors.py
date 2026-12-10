@@ -11,8 +11,10 @@ def _prep_arrays(source: pd.DataFrame, target_x: pd.DataFrame, features: list[st
     # Fit imputation and scaling on source only so test/target never leaks into preprocessing
     xs = source[features].to_numpy(float)
     xt = target_x[features].to_numpy(float)
-    med = np.nanmedian(xs, axis=0)
-    med = np.where(np.isnan(med), 0.0, med)
+    all_nan = np.all(np.isnan(xs), axis=0)
+    med = np.zeros(xs.shape[1], dtype=float)
+    if not np.all(all_nan):
+        med[~all_nan] = np.nanmedian(xs[:, ~all_nan], axis=0)
     xs = np.where(np.isnan(xs), med, xs)
     xt = np.where(np.isnan(xt), med, xt)
     mu = xs.mean(axis=0)
@@ -113,6 +115,57 @@ def select_neighbors(
     if not kept:
         return source.iloc[0:0].copy()
     return source[source[group_col].isin(kept)].reset_index(drop=True)
+
+
+def adaptive_context(
+    source: pd.DataFrame,
+    ranking: list[tuple[object, float]],
+    n_target: int,
+    k_cold: int = 3,
+    max_dist: float | None = None,
+    switch_n: int = 3,
+    group_col: str = "process",
+) -> pd.DataFrame:
+    """Use top-k MMD selection at cold start (n < switch_n), then broaden to all non-abstained sources."""
+    k = len(ranking) if n_target >= switch_n else k_cold
+    return select_neighbors(source, ranking, k=k, max_dist=max_dist, group_col=group_col)
+
+
+def make_foreign_distractors(
+    source: pd.DataFrame,
+    features: list[str],
+    n_groups: int = 4,
+    rows_per_group: int = 40,
+    shift_sd: float = 4.0,
+    seed: int = 0,
+    group_col: str = "process",
+) -> pd.DataFrame:
+    """Synthesize out-of-domain distractor groups with shifted features and adversarial targets."""
+    rng = np.random.default_rng(seed)
+    xs = source[features].to_numpy(float)
+    all_nan = np.all(np.isnan(xs), axis=0)
+    mu = np.zeros(xs.shape[1], dtype=float)
+    sd = np.ones(xs.shape[1], dtype=float)
+    if not np.all(all_nan):
+        mu[~all_nan] = np.nanmean(xs[:, ~all_nan], axis=0)
+        s = np.nanstd(xs[:, ~all_nan], axis=0)
+        sd[~all_nan] = np.where(s < 1e-8, 1.0, s)
+    y_mu = float(source["y"].mean())
+    y_sd = float(source["y"].std()) or 1.0
+    base_id = int(source[group_col].max()) + 100
+    frames = []
+    for i in range(n_groups):
+        direction = rng.choice([-1.0, 1.0], size=len(features))
+        x_f = mu + shift_sd * direction * sd + rng.normal(0.0, 0.5, size=(rows_per_group, len(features))) * sd
+        # Opposite-sign/shifted targets so accepting a foreign group causes real negative transfer
+        y_f = y_mu + rng.choice([-3.0, 3.0]) * y_sd + rng.normal(0.0, y_sd, size=rows_per_group)
+        df = pd.DataFrame(x_f, columns=features)
+        df["y"] = y_f
+        df[group_col] = base_id + i
+        if "family" in source.columns:
+            df["family"] = f"foreign_{i}"
+        frames.append(df)
+    return pd.concat(frames, ignore_index=True)
 
 
 def oracle_ranking(

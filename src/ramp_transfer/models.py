@@ -25,6 +25,7 @@ METHODS = [
     "tabicl_gated",
     "catboost_target",
     "catboost_pooled",
+    "catboost_weighted",
 ]
 EXTRA_METHODS = ["tabpfn_transfer"]  # needs a TabPFN licence token, run locally
 LABELS = {
@@ -38,6 +39,7 @@ LABELS = {
     "tabicl_gated": "H: TabICL mit Schutzschalter",
     "catboost_target": "I: CatBoost, nur Ziel",
     "catboost_pooled": "J: CatBoost gepoolt",
+    "catboost_weighted": "L: CatBoost gepoolt (Ziel hochgewichtet)",
     "tabpfn_transfer": "K: TabPFN + Nachbarn im Kontext",
 }
 NO_CONFORMAL = {"tabicl_gated"}  # too expensive to wrap in CV+
@@ -64,7 +66,7 @@ def _pooled_frame(df: pd.DataFrame, features: list[str], process_ids: list[int])
 
 
 def _gp(x_tr, y_tr, x_te, restarts: int = 1, n_scale: int | None = None) -> Prediction:
-    imp = SimpleImputer(strategy="median").fit(x_tr)
+    imp = SimpleImputer(strategy="median", keep_empty_features=True).fit(x_tr)
     x_tr, x_te = imp.transform(x_tr), imp.transform(x_te)
     k = x_tr.shape[1] if n_scale is None else n_scale
     sc = StandardScaler().fit(x_tr[:, :k])
@@ -201,6 +203,13 @@ def fit_predict(
 
     if method == "catboost_pooled":
         return _catboost().fit(x_ctx, y_ctx).predict(x_te_p), _nan(n_test), _nan(n_test)
+
+    if method == "catboost_weighted":
+        # Upweight target batches so n=1..5 rows are not drowned out by hundreds of source rows
+        w = np.ones(len(ctx), dtype=float)
+        if n > 0 and len(source) > 0:
+            w[len(source) :] = min(50.0, max(1.0, len(source) / n))
+        return _catboost().fit(x_ctx, y_ctx, sample_weight=w).predict(x_te_p), _nan(n_test), _nan(n_test)
 
     if method == "tabpfn_transfer":
         return _tabpfn_fit_predict(x_ctx, y_ctx, x_te_p)
