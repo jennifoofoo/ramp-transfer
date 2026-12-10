@@ -143,9 +143,17 @@ def run_threshold(dataset: str, target_family: str, quick: bool, out: Path) -> P
                 # 1. TabICL as is: raw features, all source rows, native uncalibrated quantiles
                 mu_v, lo_v, hi_v = fit_predict("tabicl_transfer", src, train, test, raw_feats)
                 # 2. adaptive context, physics features, CV+ conformal bounds (alpha=0.2)
-                mu_s, lo_s, hi_s = cv_plus("tabicl_transfer", ctx_adapt, train, test, phys_feats, alpha=0.2, k=5)
+                mu_s = fit_predict("tabicl_transfer", ctx_adapt, train, test, phys_feats)[0]
+                lo_s, hi_s = cv_plus(
+                    lambda f, p, c=ctx_adapt: fit_predict("tabicl_transfer", c, f, p, phys_feats)[0],
+                    train, test, alpha=0.2, seed=rep,
+                )
                 # 3. Weighted CatBoost + CV+ on the same context
-                mu_c, lo_c, hi_c = cv_plus("catboost_weighted", ctx_adapt, train, test, phys_feats, alpha=0.2, k=5)
+                mu_c = fit_predict("catboost_weighted", ctx_adapt, train, test, phys_feats)[0]
+                lo_c, hi_c = cv_plus(
+                    lambda f, p, c=ctx_adapt: fit_predict("catboost_weighted", c, f, p, phys_feats)[0],
+                    train, test, alpha=0.2, seed=rep,
+                )
 
                 for name, mu, lo, hi in [
                     ("tabicl_raw", mu_v, lo_v, hi_v),
