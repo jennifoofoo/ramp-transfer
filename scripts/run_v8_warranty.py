@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from ramp_transfer import warranty as w
-from ramp_transfer.conformal import cqr, mondrian_thresholds, selective_threshold
+from ramp_transfer.conformal import cqr, mondrian_thresholds, online_selective, selective_threshold
 from ramp_transfer.models import fit_predict_proba, fit_predict_quantiles
 from ramp_transfer.stats import clopper_pearson, mean_ci, paired_auc_ci, safe_auc
 
@@ -206,6 +206,37 @@ def sel_rows(device, kind, cases, cfg, n_grid, n_max, max_err: float = 0.05) -> 
     return rows
 
 
+def online_rows(device, kind, cases, cfg, n_max, max_err: float = 0.05) -> list[dict]:
+    """E6: static green-light cut from the calibration window vs. the same cut tracked online with delayed labels."""
+    rows = []
+    src, tr, te = w.cold_start_split(cases, device, 0, n_max, cfg["max_ctx"], cfg["max_test"])
+    te = te.sort_values("t0", kind="stable").assign(is_target=1.0)
+    fit, cal = time_split(_ctx(src, tr))
+    late = np.arange(len(te)) >= len(te) // 2
+    t_pred, t_label = te["t0"].to_numpy().astype("int64"), te["done"].to_numpy().astype("int64")
+    for target in MAIN_TARGETS:
+        y_cal, y_te = cal[target].to_numpy(), te[target].to_numpy()
+        for m, use_sp in [("catboost_pooled", True), ("catboost_pooled", False), ("tabicl_transfer", True),
+                          ("tabicl_transfer", False)]:
+            p = predict(m, fit[fit["is_target"] == 0].drop(columns="is_target"),
+                        fit[fit["is_target"] == 1].drop(columns="is_target"), pd.concat([cal, te]), target, use_sp)
+            pc, pt = p[: len(cal)], p[len(cal):]
+            conf_c, conf_t = np.maximum(pc, 1 - pc), np.maximum(pt, 1 - pt)
+            ok_c, ok_t = (pc >= 0.5) == y_cal, (pt >= 0.5) == y_te
+            thr0 = min(selective_threshold(conf_c, ok_c, max_err), 1.0)
+            rules = {"static": conf_t >= thr0,
+                     "online_g0.01": online_selective(conf_t, ok_t, t_pred, t_label, thr0, max_err, 0.01)[0],
+                     "online_g0.05": online_selective(conf_t, ok_t, t_pred, t_label, thr0, max_err, 0.05)[0]}
+            for rule, auto in rules.items():
+                k, na = int((~ok_t[auto]).sum()), int(auto.sum())
+                kl, nl = int((~ok_t[auto & late]).sum()), int((auto & late).sum())
+                rows.append(dict(device=device, kind=kind, target=target, method=m, use_sp=use_sp, rule=rule,
+                                 auto_rate=na / len(te), err_auto=k / na if na else np.nan,
+                                 err_auto_upper=clopper_pearson(k, na)[1], auto_rate_late=nl / late.sum(),
+                                 err_auto_late=kl / nl if nl else np.nan, n_test=len(te)))
+    return rows
+
+
 def run_job(device: str, quick: bool = False, out: Path = OUT_DEFAULT, exps: str = "cls,reg,sel") -> Path:
     cases = w.load_cases()
     cfg = CFG[quick]
@@ -221,6 +252,8 @@ def run_job(device: str, quick: bool = False, out: Path = OUT_DEFAULT, exps: str
         pd.DataFrame(reg_rows(device, kind, cases, cfg, n_grid, n_max)).to_csv(out / f"reg_{device}.csv", index=False)
     if "sel" in exps:
         pd.DataFrame(sel_rows(device, kind, cases, cfg, n_grid, n_max)).to_csv(out / f"sel_{device}.csv", index=False)
+    if "online" in exps:
+        pd.DataFrame(online_rows(device, kind, cases, cfg, n_max)).to_csv(out / f"online_{device}.csv", index=False)
     print(f"{device} ({kind}) done in {time.time() - t:.0f}s", flush=True)
     return out
 
@@ -244,7 +277,7 @@ def _fmt(df: pd.DataFrame) -> str:
 
 
 def report(out: Path = OUT_DEFAULT) -> None:
-    cls, pairs, reg, sel = (_load(out, p) for p in ["cls", "pairs", "reg", "sel"])
+    cls, pairs, reg, sel, onl = (_load(out, p) for p in ["cls", "pairs", "reg", "sel", "online"])
     md = ["# v8 / Track C: sp2020 strict cold start", ""]
     if len(cls):
         full = cls[cls["variant"].isin(["full", "no_sp"])]
@@ -291,6 +324,14 @@ def report(out: Path = OUT_DEFAULT) -> None:
                    aurc=("aurc", "median")).reset_index())
         md += ["## E4: green light = automatic decision, cut chosen on the calibration window for <= 5 % error "
                "(upper 95 % Clopper-Pearson bound)", "", _fmt(t4), ""]
+    if len(onl):
+        t6 = (onl.groupby(["target", "method", "use_sp", "rule"])
+              .agg(devices=("auto_rate", "size"), auto_rate=("auto_rate", "median"), err_auto=("err_auto", "median"),
+                   err_auto_late=("err_auto_late", "median"), err_late_worst=("err_auto_late", "max"),
+                   devices_late_over_5pct=("err_auto_late", lambda e: int((e > 0.05).sum())),
+                   auto_rate_late=("auto_rate_late", "median")).reset_index())
+        md += ["## E6: green light under drift, static cut vs. online-tracked cut (ACI-style, delayed labels; "
+               "late = second half of the test window)", "", _fmt(t6), ""]
     (out / "summary.md").write_text("\n".join(md))
     print("\n".join(md))
 
