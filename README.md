@@ -31,6 +31,20 @@ Things that did not work: choosing the next batch by model uncertainty was not b
 
 More numbers: `results/v4/summary.md`, CSVs in `results/v5/` and `results/v6/`.
 
+### Repair log: new device types (sp2020)
+
+Same question on service data: a home-appliance repair log ([sp2020](https://zenodo.org/records/3928487), 23.9k cases, 64 device types). Each device type is held out in turn. The context only holds cases that were finished before the prediction, features only come from what is known when the device arrives, and the claims of the new type come in time order.
+
+![sp2020 cold start](results/v8/e1_cold_start.png)
+
+- Spare part needed (`StockEntry`): the servicepoint alone gives AUC 0.97. Without it the models drop to 0.74–0.77, and within a servicepoint they are at chance. The earlier 0.97 was the servicepoint, not transfer.
+- 5-day SLA miss: TabICL with other device types' history reaches 0.77 at claim 0, +0.04 over the servicepoint rate and +0.025 over pooled CatBoost (95 % CI over 18 types). The gap to CatBoost is gone after ~50 claims.
+- Cost estimate, NFF proxy (no part, no estimate) and customer status requests: 0.63–0.79, cost estimate at 0.72 also within a servicepoint. CatBoost and TabICL are about the same.
+- Cycle time intervals: raw TabICL quantiles cover 86–90 % for a nominal 80 %; CQR on the most recent window over-covers (97 %) with ~50-day wide intervals.
+- Traffic light (auto-decide when the calibrated error bound is ≤ 5 %): the cut chosen on an earlier window does not hold later. Pooled rules reach 4–6 % error on parts, a per-servicepoint cut keeps it below 1 % at ~30 % automation. For the SLA almost nothing can be automated, which is the right answer here.
+
+Label permutation gives AUC ~0.5 and no test feature vector appears in the context. Tables: `results/v8/summary.md`.
+
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
 - Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
@@ -42,6 +56,7 @@ More numbers: `results/v4/summary.md`, CSVs in `results/v5/` and `results/v6/`.
 uv sync
 uv run python scripts/run_v6.py --quick       # CPU, a few minutes
 uv run python scripts/run_v7.py --quick       # CPU, dummy LLM
+uv run python scripts/run_v8_warranty.py --quick  # sp2020, CPU
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
