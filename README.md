@@ -45,6 +45,12 @@ Same question on service data: a home-appliance repair log ([sp2020](https://zen
 
 Label permutation gives AUC ~0.5 and no test feature vector appears in the context. Tables: `results/v8/summary.md`.
 
+Traffic light under drift (E6): the cut is moved as delayed labels come in (ACI-style). On parts with servicepoint, TabICL devices above 5 % error in the later half of the test window drop from 9 to 2 of 23 (worst device 44 % → 10 %) at about the same automation. Without signal (parts without servicepoint) it lowers automation but errors stay at 12–22 %.
+
+### Vehicle complaints: new model years (NHTSA)
+
+Public NHTSA complaints (2.3M) and recalls. Task: for a new model year, does a complaint come before a recall of that component within 365 days? Context only holds complaints whose label was known before the first test complaint, with or without the predecessor years of the same model line; text is TF-IDF + SVD with the word "recall" masked. 21 held-out model years: nothing beats the component base rate (AUC 0.68 mean). Text, predecessor years and TabICL vs CatBoost all within ±0.02 with CIs around 0. Tables: `results/v9/summary.md`.
+
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
 - Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
@@ -57,6 +63,7 @@ uv sync
 uv run python scripts/run_v6.py --quick       # CPU, a few minutes
 uv run python scripts/run_v7.py --quick       # CPU, dummy LLM
 uv run python scripts/run_v8_warranty.py --quick  # sp2020, CPU
+uv run python scripts/run_v9_nhtsa.py --quick     # NHTSA, needs data/raw/nhtsa
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
