@@ -47,3 +47,37 @@ def interval_metrics(y_true: np.ndarray, lo: np.ndarray, hi: np.ndarray, scale: 
     width = float(np.median(hi[finite] - lo[finite]) / max(scale, 1e-8))
     return cov, width
 
+
+
+def selective_threshold(conf: np.ndarray, correct: np.ndarray, max_err: float = 0.05, level: float = 0.95) -> float:
+    """Lowest confidence cut whose upper Clopper-Pearson bound on the error among accepted cases is <= max_err."""
+    from ramp_transfer.stats import clopper_pearson
+
+    order = np.argsort(-conf, kind="stable")
+    errs = np.cumsum(~correct[order].astype(bool))
+    best = np.inf
+    for k in range(1, len(order) + 1):
+        if k < len(order) and conf[order[k]] == conf[order[k - 1]]:
+            continue  # only cut between distinct confidence values
+        if clopper_pearson(int(errs[k - 1]), k, level)[1] <= max_err:
+            best = conf[order[k - 1]]
+    return float(best)
+
+
+def mondrian_thresholds(
+    conf: np.ndarray, correct: np.ndarray, groups: np.ndarray, max_err: float = 0.05, min_group: int = 30
+) -> dict:
+    """Per-group selective thresholds; groups with too few calibration cases fall back to the global cut."""
+    out = {"__global__": selective_threshold(conf, correct, max_err)}
+    for g in np.unique(groups):
+        m = groups == g
+        out[g] = selective_threshold(conf[m], correct[m], max_err) if m.sum() >= min_group else out["__global__"]
+    return out
+
+
+def cqr(lo_cal, hi_cal, y_cal, lo_test, hi_test, alpha: float = 0.2) -> tuple[np.ndarray, np.ndarray]:
+    """Conformalized quantile regression (Romano et al., 2019) with a held-out calibration set."""
+    scores = np.maximum(lo_cal - y_cal, y_cal - hi_cal)
+    n = len(scores)
+    q = np.quantile(scores, min(1.0, np.ceil((1 - alpha) * (n + 1)) / n), method="higher")
+    return lo_test - q, hi_test + q

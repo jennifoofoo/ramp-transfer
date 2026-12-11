@@ -215,3 +215,42 @@ def fit_predict(
         return _tabpfn_fit_predict(x_ctx, y_ctx, x_te_p)
 
     raise ValueError(f"unknown method {method}")
+
+
+def _tabicl_cls():
+    from tabicl import TabICLClassifier
+
+    if "cls" not in _tabicl_cache:
+        _tabicl_cache["cls"] = TabICLClassifier(n_estimators=4, random_state=0)
+    return _tabicl_cache["cls"]
+
+
+def fit_predict_proba(method: str, x_ctx: np.ndarray, y_ctx: np.ndarray, x_test: np.ndarray) -> np.ndarray:
+    """P(y=1) for binary targets; falls back to the context base rate if a class is missing."""
+    y_ctx = np.asarray(y_ctx, int)
+    if len(y_ctx) == 0:
+        return np.full(len(x_test), 0.5)
+    if len(np.unique(y_ctx)) < 2:
+        return np.full(len(x_test), float(y_ctx.mean()))
+    if method.startswith("tabicl"):
+        return _tabicl_cls().fit(x_ctx, y_ctx).predict_proba(x_test)[:, 1]
+    if method.startswith("catboost"):
+        from catboost import CatBoostClassifier
+
+        m = CatBoostClassifier(iterations=300, learning_rate=0.05, depth=6, verbose=0, random_seed=0, thread_count=4)
+        return m.fit(x_ctx, y_ctx).predict_proba(x_test)[:, 1]
+    raise ValueError(method)
+
+
+def fit_predict_quantiles(method: str, x_ctx, y_ctx, x_test, q: tuple[float, ...] = (0.1, 0.5, 0.9)) -> np.ndarray:
+    """Quantile predictions, shape (n_test, len(q))."""
+    if method.startswith("tabicl"):
+        return np.asarray(_tabicl().fit(x_ctx, y_ctx).predict(x_test, output_type="quantiles", alphas=list(q)))
+    if method.startswith("catboost"):
+        from catboost import CatBoostRegressor
+
+        loss = "MultiQuantile:alpha=" + ",".join(str(a) for a in q)
+        m = CatBoostRegressor(iterations=300, learning_rate=0.05, depth=6, loss_function=loss, verbose=0,
+                              random_seed=0, thread_count=4)
+        return np.asarray(m.fit(x_ctx, y_ctx).predict(x_test))
+    raise ValueError(method)
