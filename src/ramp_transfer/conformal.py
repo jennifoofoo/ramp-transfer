@@ -81,3 +81,23 @@ def cqr(lo_cal, hi_cal, y_cal, lo_test, hi_test, alpha: float = 0.2) -> tuple[np
     n = len(scores)
     q = np.quantile(scores, min(1.0, np.ceil((1 - alpha) * (n + 1)) / n), method="higher")
     return lo_test - q, hi_test + q
+
+
+def online_selective(conf: np.ndarray, correct: np.ndarray, t_pred: np.ndarray, t_label: np.ndarray, thr0: float,
+                     alpha: float = 0.05, gamma: float = 0.01, margin: float = 0.02) -> tuple[np.ndarray, np.ndarray]:
+    """Auto-decide threshold tracked online (ACI-style, Gibbs & Candes 2021) with delayed labels.
+
+    A case is auto-decided if conf >= the threshold at its prediction time. When a label arrives for a case with
+    conf >= threshold - margin, the threshold moves up by gamma * (1 - alpha) on an error and down by gamma * alpha
+    when correct. The margin keeps it from getting stuck once nothing is auto-decided.
+    Returns (auto mask, threshold used per case).
+    """
+    n = len(conf)
+    events = sorted([(t_label[i], 0, i) for i in range(n)] + [(t_pred[i], 1, i) for i in range(n)])
+    thr, auto, used = thr0, np.zeros(n, bool), np.zeros(n)
+    for _, kind, i in events:
+        if kind == 1:
+            used[i], auto[i] = thr, conf[i] >= thr
+        elif conf[i] >= thr - margin:
+            thr = float(np.clip(thr + gamma * ((not correct[i]) - alpha), 0.5, 1.0))
+    return auto, used

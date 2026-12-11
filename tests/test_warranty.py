@@ -81,3 +81,22 @@ def test_real_split_if_present():
     for dev in w.eligible_devices(cases, 300)[:3] + w.late_launches(cases)[:1]:
         src, tr, te = w.cold_start_split(cases, dev, 10, 30, 3000, 500)
         assert (src["done"] < te["t0"].min()).all() and (tr["done"] < te["t0"].min()).all()
+
+
+def test_online_selective_tracks_error_under_drift():
+    from ramp_transfer.conformal import online_selective, selective_threshold
+
+    rng = np.random.default_rng(0)
+    n = 6000
+    conf = rng.uniform(0.5, 1.0, n)
+    shift = np.arange(n) >= n // 3
+    p_err = np.where(shift, 1.6 * (1 - conf), 0.5 * (1 - conf))
+    correct = rng.uniform(size=n) > p_err
+    cal = slice(0, 1000)
+    thr0 = selective_threshold(conf[cal], correct[cal], 0.05)
+    t = np.arange(n, dtype=float)
+    auto, _ = online_selective(conf, correct, t, t + 50, thr0, alpha=0.05, gamma=0.02)
+    late = shift & (np.arange(n) >= n // 2)
+    static_err = (~correct[late & (conf >= thr0)]).mean()
+    online_err = (~correct[late & auto]).mean()
+    assert static_err > 0.07 and online_err < 0.05 and auto[late].mean() > 0.01
