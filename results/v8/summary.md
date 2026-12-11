@@ -286,3 +286,32 @@
 | y_sla_miss | 50 | tabicl_transfer | False | mondrian_sp | 18 | 0.000 | 0.176 | 0.176 | 0.176 | 0.244 |
 | y_sla_miss | 50 | tabicl_transfer | True | global | 18 | 0.000 | 0.500 | 0.500 | nan | 0.213 |
 | y_sla_miss | 50 | tabicl_transfer | True | mondrian_sp | 18 | 0.000 | 0.120 | 0.120 | 0.120 | 0.213 |
+
+## E6: green light under drift, static cut vs. online-tracked cut (ACI-style, delayed labels; late = second half of the test window)
+
+| target | method | use_sp | rule | devices | auto_rate | err_auto | err_auto_late | err_late_worst | devices_late_over_5pct | auto_rate_late |
+|---|---|---|---|---|---|---|---|---|---|---|
+| y_needs_part | catboost_pooled | False | online_g0.01 | 23 | 0.447 | 0.181 | 0.177 | 0.400 | 19 | 0.291 |
+| y_needs_part | catboost_pooled | False | online_g0.05 | 23 | 0.424 | 0.176 | 0.167 | 0.500 | 18 | 0.315 |
+| y_needs_part | catboost_pooled | False | static | 23 | 0.891 | 0.188 | 0.198 | 0.563 | 21 | 0.883 |
+| y_needs_part | catboost_pooled | True | online_g0.01 | 23 | 0.961 | 0.052 | 0.048 | 0.455 | 11 | 0.968 |
+| y_needs_part | catboost_pooled | True | online_g0.05 | 23 | 0.931 | 0.050 | 0.038 | 0.286 | 7 | 0.941 |
+| y_needs_part | catboost_pooled | True | static | 23 | 0.984 | 0.062 | 0.053 | 1.000 | 14 | 0.980 |
+| y_needs_part | tabicl_transfer | False | online_g0.01 | 23 | 0.410 | 0.183 | 0.215 | 0.500 | 20 | 0.198 |
+| y_needs_part | tabicl_transfer | False | online_g0.05 | 23 | 0.249 | 0.126 | 0.118 | 0.391 | 15 | 0.105 |
+| y_needs_part | tabicl_transfer | False | static | 23 | 0.781 | 0.186 | 0.224 | 0.512 | 21 | 0.835 |
+| y_needs_part | tabicl_transfer | True | online_g0.01 | 23 | 0.786 | 0.030 | 0.023 | 1.000 | 10 | 0.732 |
+| y_needs_part | tabicl_transfer | True | online_g0.05 | 23 | 0.763 | 0.030 | 0.013 | 0.099 | 2 | 0.684 |
+| y_needs_part | tabicl_transfer | True | static | 23 | 0.765 | 0.031 | 0.023 | 0.438 | 9 | 0.699 |
+| y_sla_miss | catboost_pooled | False | online_g0.01 | 23 | 0.000 | 0.048 | 0.055 | 0.667 | 5 | 0.000 |
+| y_sla_miss | catboost_pooled | False | online_g0.05 | 23 | 0.027 | 0.102 | 0.092 | 0.333 | 10 | 0.036 |
+| y_sla_miss | catboost_pooled | False | static | 23 | 0.000 | nan | nan | nan | 0 | 0.000 |
+| y_sla_miss | catboost_pooled | True | online_g0.01 | 23 | 0.000 | 0.027 | 0.030 | 1.000 | 2 | 0.000 |
+| y_sla_miss | catboost_pooled | True | online_g0.05 | 23 | 0.020 | 0.057 | 0.041 | 0.667 | 2 | 0.013 |
+| y_sla_miss | catboost_pooled | True | static | 23 | 0.000 | 0.000 | nan | nan | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | False | online_g0.01 | 23 | 0.000 | 0.250 | nan | nan | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | False | online_g0.05 | 23 | 0.000 | 0.225 | 0.000 | 0.000 | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | False | static | 23 | 0.000 | 0.143 | 0.000 | 0.000 | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | True | online_g0.01 | 23 | 0.000 | 0.250 | 0.000 | 0.000 | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | True | online_g0.05 | 23 | 0.000 | 0.167 | 0.000 | 0.000 | 0 | 0.000 |
+| y_sla_miss | tabicl_transfer | True | static | 23 | 0.000 | 0.500 | nan | nan | 0 | 0.000 |
