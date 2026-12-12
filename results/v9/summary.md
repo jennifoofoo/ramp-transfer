@@ -4,15 +4,15 @@
 
 | method | auc_median | auc_mean | ap_mean | within_group_auc | n_targets |
 |---|---|---|---|---|---|
-| tabicl|text_only|family | 0.524 | 0.535 | 0.239 | 0.419 | 21 |
-| catboost|full|no_family | 0.620 | 0.658 | 0.374 | 0.438 | 21 |
-| tabicl|full|family | 0.641 | 0.669 | 0.428 | 0.535 | 21 |
+| tabicl\|text_only\|family | 0.524 | 0.535 | 0.239 | 0.419 | 21 |
+| catboost\|full\|no_family | 0.620 | 0.658 | 0.374 | 0.438 | 21 |
+| tabicl\|full\|family | 0.641 | 0.669 | 0.428 | 0.535 | 21 |
 | base_volume | 0.649 | 0.673 | 0.438 | 0.875 | 21 |
-| catboost|full|family | 0.672 | 0.668 | 0.388 | 0.396 | 21 |
+| catboost\|full\|family | 0.672 | 0.668 | 0.388 | 0.396 | 21 |
 | base_comp | 0.697 | 0.682 | 0.452 | 0.500 | 21 |
-| tabicl|no_text|family | 0.702 | 0.673 | 0.416 | 0.657 | 21 |
-| tabicl|full|no_family | 0.707 | 0.688 | 0.406 | 0.425 | 21 |
-| catboost|no_text|family | 0.774 | 0.687 | 0.413 | 0.531 | 21 |
+| tabicl\|no_text\|family | 0.702 | 0.673 | 0.416 | 0.657 | 21 |
+| tabicl\|full\|no_family | 0.707 | 0.688 | 0.406 | 0.425 | 21 |
+| catboost\|no_text\|family | 0.774 | 0.687 | 0.413 | 0.531 | 21 |
 
 ## Paired AUC differences (mean over model years, 95 % bootstrap CI; wins/losses = per-target CI excludes 0)
 

@@ -49,7 +49,7 @@ Traffic light under drift (E6): the cut is moved as delayed labels come in (ACI-
 
 ### Vehicle complaints: new model years (NHTSA)
 
-Public NHTSA complaints (2.3M) and recalls. Task: for a new model year, does a complaint come before a recall of that component within 365 days? Context only holds complaints whose label was known before the first test complaint, with or without the predecessor years of the same model line; text is TF-IDF + SVD with the word "recall" masked. 21 held-out model years: nothing beats the component base rate (AUC 0.68 mean). Text, predecessor years and TabICL vs CatBoost all within ±0.02 with CIs around 0. Tables: `results/v9/summary.md`.
+Public NHTSA complaints (2.3M) and recalls. Task: for a new model year, does a complaint come before a recall of that component within 365 days? Context only holds complaints whose label was known before the first test complaint, with or without the predecessor years of the same model line; text is TF-IDF + SVD with the word "recall" masked. 21 held-out model years: nothing beats the component base rate (AUC 0.68 mean). Text, predecessor years and TabICL vs CatBoost all within ±0.02 with CIs around 0. Tables: `results/v9/summary.md`. With bge-small sentence embeddings instead of TF-IDF the text still adds nothing (−0.013, CI −0.036 to 0.010; `results/v9_emb/summary.md`).
 
 ### Refurbished appliances: do photos beat intake rules? (TudoBonus)
 
@@ -57,6 +57,12 @@ Public [TudoBonus](https://huggingface.co/datasets/TudoBonus/tudobonus) sample (
 - Photos beat the rule by +0.04 to +0.22 AUC and the best metadata model by +0.02 to +0.16, CIs above 0 except one (lowest grade, time split). Best: TabICL on metadata + photos, 0.82 (top grade) and 0.79 (lowest grade) on unseen SKUs.
 - Inside a product type the rule is at chance (0.46–0.53), photos reach 0.66–0.74. The photo count alone gives 0.53–0.55.
 - Caveat: the photos are taken at grading, not by a customer at intake. This shows that photos carry unit condition, not yet that field photos do. Tables: `results/v10/summary.md`.
+
+### Street cleaning requests: do reporter photos predict a wasted trip? (SF 311)
+
+Public [SF 311](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6) street and sidewalk cleaning requests from 2025 (public domain): 112k with a crew outcome, 10k with the reporter's photo downloaded. Target: the crew closed it as "No Work Needed" / "Unable to Locate" (54 %) instead of "Resolved". Intake fields: category, location, time, earlier requests on the same street. Same methods as v10; splits: last 30 % by date (14-day gap) and 5-fold over neighbourhood.
+- The photo adds nothing: photo alone 0.52, photo on top of the intake fields −0.009 to +0.006 with CIs around 0. Intake fields beat the category rule (0.70 vs 0.64 on time, 0.66 vs 0.55 on new areas).
+- Together with v10: photos help when the label is the state of the object in the photo (appliance grade), not when it depends on what happens after the report (the garbage is gone when the crew arrives).
 
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
@@ -72,6 +78,7 @@ uv run python scripts/run_v7.py --quick       # CPU, dummy LLM
 uv run python scripts/run_v8_warranty.py --quick  # sp2020, CPU
 uv run python scripts/run_v9_nhtsa.py --quick     # NHTSA, needs data/raw/nhtsa
 uv run python scripts/get_tudobonus.py && uv run python scripts/run_v10_tudobonus.py --embed && uv run python scripts/run_v10_tudobonus.py
+uv run python scripts/get_sf311.py --meta --images 10000 && uv run python scripts/run_v11_sf311.py --embed && uv run python scripts/run_v11_sf311.py
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
