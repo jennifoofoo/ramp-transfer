@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ramp_transfer.stats import backoff_rate
+
 DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "tudobonus"
 GRADES = ["Excellent", "Very Good", "Good"]
 CAT = ["sku", "department", "product_type", "brand", "color", "voltage"]
@@ -43,10 +45,4 @@ def images(interaction_id: int) -> list[Path]:
 
 def rule_rate(pool: pd.DataFrame, test: pd.DataFrame, y: str, k: float = 5.0) -> np.ndarray:
     """Smoothed grade rate per SKU, backed off to product_type+brand, then product_type, then global."""
-    prior = np.full(len(test), pool[y].mean())
-    for keys in [["product_type"], ["product_type", "brand"], ["sku"]]:
-        g = pool.groupby(keys)[y].agg(["sum", "count"])
-        j = test[keys].merge(g, left_on=keys, right_index=True, how="left")
-        s, n = j["sum"].fillna(0).to_numpy(), j["count"].fillna(0).to_numpy()
-        prior = (s + k * prior) / (n + k)
-    return prior
+    return backoff_rate(pool, test, y, [["product_type"], ["product_type", "brand"], ["sku"]], k)

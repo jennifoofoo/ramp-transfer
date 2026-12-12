@@ -26,6 +26,7 @@ from sklearn.preprocessing import StandardScaler
 from ramp_transfer import tudobonus as tb
 from ramp_transfer.models import fit_predict_proba
 from ramp_transfer.stats import paired_auc_ci, safe_auc
+from ramp_transfer.vision import embed_paths
 
 OUT = Path(__file__).resolve().parents[1] / "results" / "v10"
 EMB = tb.DIR / "emb_dinov2_small.npz"
@@ -38,25 +39,11 @@ PAIRS = [("catboost|tab+img", "rule", "photos + metadata vs rule"),
          ("img_only", "rule", "photos only vs rule")]
 
 
-def embed(model_name: str = "facebook/dinov2-small", batch: int = 32) -> None:
-    import torch
-    from PIL import Image
-    from transformers import AutoImageProcessor, AutoModel
-
+def embed() -> None:
     cases = tb.load_cases()
     ids = cases.loc[cases["has_img"], "interaction_id"].tolist()
-    proc, model = AutoImageProcessor.from_pretrained(model_name), AutoModel.from_pretrained(model_name).eval()
-    torch.set_num_threads(8)
     paths = [(i, p) for i in ids for p in tb.images(i)]
-    out = []
-    with torch.no_grad():
-        for s in range(0, len(paths), batch):
-            ims = [Image.open(p).convert("RGB") for _, p in paths[s:s + batch]]
-            h = model(**proc(images=ims, return_tensors="pt")).last_hidden_state
-            out.append(torch.cat([h[:, 0], h[:, 1:].mean(1)], 1).numpy())
-            if s % (batch * 20) == 0:
-                print(f"{s}/{len(paths)}", flush=True)
-    e = np.concatenate(out)
+    e = embed_paths([p for _, p in paths])
     owner = np.array([i for i, _ in paths])
     per = np.stack([e[owner == i].mean(0) for i in ids])
     np.savez(EMB, ids=np.array(ids), emb=per.astype(np.float32))

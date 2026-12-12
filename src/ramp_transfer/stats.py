@@ -84,3 +84,14 @@ def mean_ci(x: np.ndarray, n_boot: int = 2000, seed: int = 0) -> tuple[float, fl
     rng = np.random.default_rng(seed)
     boots = rng.choice(x, (n_boot, len(x))).mean(axis=1)
     return float(x.mean()), float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))
+
+
+def backoff_rate(pool, test, y: str, levels: list[list[str]], k: float = 5.0) -> np.ndarray:
+    """Smoothed event rate from coarse to fine key levels; each level shrinks towards the previous one."""
+    prior = np.full(len(test), pool[y].mean())
+    for keys in levels:
+        g = pool.groupby(keys)[y].agg(["sum", "count"])
+        j = test[keys].merge(g, left_on=keys, right_index=True, how="left")
+        s, n = j["sum"].fillna(0).to_numpy(), j["count"].fillna(0).to_numpy()
+        prior = (s + k * prior) / (n + k)
+    return prior
