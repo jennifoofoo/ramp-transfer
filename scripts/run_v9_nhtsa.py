@@ -6,6 +6,8 @@ Questions: does complaint text add signal, do predecessor years add signal, TabI
 
 Quick CPU run:   uv run python scripts/run_v9_nhtsa.py --quick
 Report:          uv run python scripts/run_v9_nhtsa.py --report
+Sentence embeddings instead of TF-IDF (after scripts/embed_nhtsa.py):
+                 uv run python scripts/run_v9_nhtsa.py --text emb
 """
 
 from __future__ import annotations
@@ -45,6 +47,21 @@ def load(cache: Path = CACHE) -> pd.DataFrame:
     c = nh.load_cases().drop(columns=["text"])
     c.to_pickle(cache)
     return c
+
+
+def use_embeddings(cases: pd.DataFrame, path: Path = nh.DIR / "emb_bge_small.npz",
+                   fit_before: str = "2015-01-01") -> pd.DataFrame:
+    """Replace the TF-IDF/SVD text columns by a PCA of bge-small sentence embeddings (PCA fit on pre-2015 rows)."""
+    from sklearn.decomposition import PCA
+
+    z = np.load(path)
+    idx, emb = z["idx"], z["emb"].astype(np.float32)
+    fit = cases.loc[idx, "ldate"].to_numpy() < np.datetime64(fit_before)
+    pca = PCA(nh.N_TEXT, random_state=0).fit(emb[fit])
+    cases = cases.copy()
+    cases[nh.TEXT_COLS] = np.nan
+    cases.loc[idx, nh.TEXT_COLS] = pca.transform(emb)
+    return cases
 
 
 def feature_frame(df: pd.DataFrame, groups: list[str], target: tuple) -> pd.DataFrame:
@@ -108,7 +125,7 @@ def _load(out: Path, prefix: str) -> pd.DataFrame:
 
 
 def _fmt(df: pd.DataFrame) -> str:
-    cell = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v)  # noqa: E731
+    cell = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v).replace("|", "\\|")  # noqa: E731
     lines = ["| " + " | ".join(df.columns) + " |", "|" + "---|" * len(df.columns)]
     return "\n".join(lines + ["| " + " | ".join(cell(v) for v in r) + " |" for r in df.itertuples(index=False)])
 
@@ -142,11 +159,14 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--text", choices=["tfidf", "emb"], default="tfidf")
     a = ap.parse_args()
-    out = a.out or (OUT_DEFAULT.parent / "v9_quick" if a.quick else OUT_DEFAULT)
+    out = a.out or OUT_DEFAULT.parent / ("v9" + ("_emb" if a.text == "emb" else "") + ("_quick" if a.quick else ""))
     if not a.report:
         cfg = CFG[a.quick]
         cases = load()
+        if a.text == "emb":
+            cases = use_embeddings(cases)
         for t in nh.targets(cases, cfg["n_targets"]):
             run_job(cases, t, cfg, out)
     report(out)
