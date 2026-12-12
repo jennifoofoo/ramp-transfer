@@ -51,6 +51,13 @@ Traffic light under drift (E6): the cut is moved as delayed labels come in (ACI-
 
 Public NHTSA complaints (2.3M) and recalls. Task: for a new model year, does a complaint come before a recall of that component within 365 days? Context only holds complaints whose label was known before the first test complaint, with or without the predecessor years of the same model line; text is TF-IDF + SVD with the word "recall" masked. 21 held-out model years: nothing beats the component base rate (AUC 0.68 mean). Text, predecessor years and TabICL vs CatBoost all within ±0.02 with CIs around 0. Tables: `results/v9/summary.md`.
 
+### Refurbished appliances: do photos beat intake rules? (TudoBonus)
+
+Public [TudoBonus](https://huggingface.co/datasets/TudoBonus/tudobonus) sample (CC BY 4.0): 2,160 returned household appliances with 4–6 photos each, catalogue metadata and the remanufacturing grade; 23k graded units in total. Post-inspection fields (defect boxes, AI photo captions, view tags) are dropped. Photos enter as the mean of frozen DINOv2-small embeddings, PCA fitted on the training fold. Rule = smoothed grade rate per SKU from all earlier graded units (backed off to type + brand). Splits: last 30 % by date, and 5-fold over SKU (unseen products).
+- Photos beat the rule by +0.04 to +0.22 AUC and the best metadata model by +0.02 to +0.16, CIs above 0 except one (lowest grade, time split). Best: TabICL on metadata + photos, 0.82 (top grade) and 0.79 (lowest grade) on unseen SKUs.
+- Inside a product type the rule is at chance (0.46–0.53), photos reach 0.66–0.74. The photo count alone gives 0.53–0.55.
+- Caveat: the photos are taken at grading, not by a customer at intake. This shows that photos carry unit condition, not yet that field photos do. Tables: `results/v10/summary.md`.
+
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
 - Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
@@ -64,6 +71,7 @@ uv run python scripts/run_v6.py --quick       # CPU, a few minutes
 uv run python scripts/run_v7.py --quick       # CPU, dummy LLM
 uv run python scripts/run_v8_warranty.py --quick  # sp2020, CPU
 uv run python scripts/run_v9_nhtsa.py --quick     # NHTSA, needs data/raw/nhtsa
+uv run python scripts/get_tudobonus.py && uv run python scripts/run_v10_tudobonus.py --embed && uv run python scripts/run_v10_tudobonus.py
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
