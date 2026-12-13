@@ -64,6 +64,18 @@ Public [SF 311](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6) str
 - The photo adds nothing: photo alone 0.52, photo on top of the intake fields −0.009 to +0.006 with CIs around 0. Intake fields beat the category rule (0.70 vs 0.64 on time, 0.66 vs 0.55 on new areas).
 - Together with v10: photos help when the label is the state of the object in the photo (appliance grade), not when it depends on what happens after the report (the garbage is gone when the crew arrives).
 
+### Hard drives: does telemetry beat a maker/capacity/age rule on a new model? (Backblaze)
+
+Public [Backblaze Drive Stats](https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data) 2023–2024: 6.5M drive-month snapshots (first day of each month), 9k failures. Target: the drive fails within 30 days. Leave-one-model-out over the 20 models with the most 2024 failures: context = all other models in 2023, test = the held-out model in 2024 (all failures + 20k random others). Rule = smoothed failure rate per age bin, maker and capacity, with drive-months as the denominator. Telemetry = 13 SMART counters (log), 6 normalised values, 30-day deltas and non-zero flags of the error counters.
+- Telemetry wins on every held-out model: rule 0.50 median AUC, metadata model 0.55, metadata + telemetry 0.87 (+0.32, CI 0.27–0.36; per-model CI above 0 in 20/20). TabICL = CatBoost (−0.003).
+- Inside one model, the rule can only rank drives by age; that is why it is near chance. The rule still gives the fleet failure rate per model, telemetry tells which drive. Tables: `results/v13/summary.md`.
+
+### Trucks: does telemetry beat a spec/age rule on unseen variants? (SCANIA Component X)
+
+Public [SCANIA Component X](https://researchdata.se/en/catalogue/dataset/2024-34/3) (CC BY 4.0, Scania CV AB): 23,550 trucks with anonymised operational counters/histograms, 8 production specs and workshop-verified repairs of one anonymised component. One random evaluation time per truck (as in Scania's own validation protocol); target: repair within the next 48 (or 24) time steps; healthy trucks with shorter follow-up are dropped. Split: 5-fold over the full spec tuple, so every test truck has a configuration never seen in training. Rule = smoothed repair rate per age bin and `Spec_0`.
+- H=48 (3.4 % positive): rule 0.70, spec + age model 0.76, spec + telemetry 0.81 (CatBoost) / 0.81 (TabICL). Telemetry vs rule +0.10 (CI 0.09–0.12), telemetry on top of the spec model +0.05 to +0.07. H=24 is similar (+0.08 vs rule).
+- Telemetry alone (0.81) is as good as telemetry + spec: on unseen variants the specs add nothing once the counters are there. TabICL vs CatBoost +0.005 to +0.010, CIs around 0. Tables: `results/v12/summary.md`.
+
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
 - Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
@@ -79,6 +91,8 @@ uv run python scripts/run_v8_warranty.py --quick  # sp2020, CPU
 uv run python scripts/run_v9_nhtsa.py --quick     # NHTSA, needs data/raw/nhtsa
 uv run python scripts/get_tudobonus.py && uv run python scripts/run_v10_tudobonus.py --embed && uv run python scripts/run_v10_tudobonus.py
 uv run python scripts/get_sf311.py --meta --images 10000 && uv run python scripts/run_v11_sf311.py --embed && uv run python scripts/run_v11_sf311.py
+uv run python scripts/get_backblaze.py && uv run python scripts/run_v13_backblaze.py   # needs the quarterly ZIPs in data/raw/backblaze
+uv run python scripts/run_v12_scania.py       # needs SCANIA Component X CSVs in data/raw/scania
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
