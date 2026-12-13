@@ -8,6 +8,8 @@ Quick CPU run:   uv run python scripts/run_v9_nhtsa.py --quick
 Report:          uv run python scripts/run_v9_nhtsa.py --report
 Sentence embeddings instead of TF-IDF (after scripts/embed_nhtsa.py):
                  uv run python scripts/run_v9_nhtsa.py --text emb
+LLM-extracted fields instead of TF-IDF (after scripts/llm_extract_nhtsa.py):
+                 uv run python scripts/run_v9_nhtsa.py --text llm
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from sklearn.metrics import average_precision_score
 
 from ramp_transfer import nhtsa as nh
 from ramp_transfer.models import fit_predict_proba
-from ramp_transfer.stats import mean_ci, paired_auc_ci, safe_auc
+from ramp_transfer.stats import backoff_rate, mean_ci, paired_auc_ci, safe_auc
 
 OUT_DEFAULT = Path(__file__).resolve().parents[1] / "results" / "v9"
 CACHE = nh.DIR / "cases.pkl"
@@ -64,6 +66,27 @@ def use_embeddings(cases: pd.DataFrame, path: Path = nh.DIR / "emb_bge_small.npz
     return cases
 
 
+LLM_PAIRS = [("base_llm", "base_comp", "LLM component rule vs component rule"),
+             ("catboost|full|family", "base_comp", "CatBoost + LLM fields vs component rule"),
+             ("tabicl|full|family", "base_comp", "TabICL + LLM fields vs component rule")]
+
+
+def use_llm(cases: pd.DataFrame, path: Path = nh.DIR / "llm_fields.jsonl") -> pd.DataFrame:
+    """Replace the text columns by one-hot LLM component / failure mode, severity, flags and repair attempts."""
+    f = pd.read_json(path, lines=True).set_index("idx")
+    num = f.drop(columns=["component", "failure_mode", "summary"], errors="ignore").astype(float)
+    cat = pd.get_dummies(f[["component", "failure_mode"]], prefix=["llm_c", "llm_m"], dtype=float)
+    llm = pd.concat([num.add_prefix("llm_"), cat], axis=1)
+    cases = cases.drop(columns=nh.TEXT_COLS).copy()
+    nh.TEXT_COLS = list(llm.columns)
+    cases[nh.TEXT_COLS] = np.nan
+    cases.loc[llm.index, nh.TEXT_COLS] = llm.to_numpy()
+    cases["llm_component"] = f["component"].reindex(cases.index).fillna("none")
+    cases["llm_mode"] = f["failure_mode"].reindex(cases.index).fillna("none")
+    PAIRS.extend(LLM_PAIRS)
+    return cases
+
+
 def feature_frame(df: pd.DataFrame, groups: list[str], target: tuple) -> pd.DataFrame:
     x = df[nh.STRUCT + nh.TEXT_COLS].copy()
     for g in groups:
@@ -96,6 +119,8 @@ def run_job(cases: pd.DataFrame, target: tuple, cfg: dict, out: Path) -> None:
     rate = ctx.groupby("cgroup")["y_recall"].mean()
     preds["base_comp"] = te["cgroup"].map(rate).fillna(ctx["y_recall"].mean()).to_numpy(float)
     preds["base_volume"] = te["vol_comp_90"].to_numpy(float)
+    if "llm_component" in te:
+        preds["base_llm"] = backoff_rate(ctx, te, "y_recall", [["llm_component"], ["llm_component", "llm_mode"]])
     n_pred = int(((ctx["make"] == target[0]) & (ctx["model"] == target[1])).sum())
     x_te = feature_frame(te, groups, target)
     for model, fset, mode in METHODS:
@@ -159,14 +184,17 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--text", choices=["tfidf", "emb"], default="tfidf")
+    ap.add_argument("--text", choices=["tfidf", "emb", "llm"], default="tfidf")
     a = ap.parse_args()
-    out = a.out or OUT_DEFAULT.parent / ("v9" + ("_emb" if a.text == "emb" else "") + ("_quick" if a.quick else ""))
+    suffix = ("" if a.text == "tfidf" else f"_{a.text}") + ("_quick" if a.quick else "")
+    out = a.out or OUT_DEFAULT.parent / f"v9{suffix}"
     if not a.report:
         cfg = CFG[a.quick]
         cases = load()
         if a.text == "emb":
             cases = use_embeddings(cases)
+        if a.text == "llm":
+            cases = use_llm(cases)
         for t in nh.targets(cases, cfg["n_targets"]):
             run_job(cases, t, cfg, out)
     report(out)
