@@ -83,7 +83,7 @@ def use_llm(cases: pd.DataFrame, path: Path = nh.DIR / "llm_fields.jsonl") -> pd
     cases.loc[llm.index, nh.TEXT_COLS] = llm.to_numpy()
     cases["llm_component"] = f["component"].reindex(cases.index).fillna("none")
     cases["llm_mode"] = f["failure_mode"].reindex(cases.index).fillna("none")
-    PAIRS.extend(LLM_PAIRS)
+    PAIRS.extend(p for p in LLM_PAIRS if p not in PAIRS)
     return cases
 
 
