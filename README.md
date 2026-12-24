@@ -76,6 +76,29 @@ Public [SCANIA Component X](https://researchdata.se/en/catalogue/dataset/2024-34
 - H=48 (3.4 % positive): rule 0.70, spec + age model 0.76, spec + telemetry 0.81 (CatBoost) / 0.81 (TabICL). Telemetry vs rule +0.10 (CI 0.09–0.12), telemetry on top of the spec model +0.05 to +0.07. H=24 is similar (+0.08 vs rule).
 - Telemetry alone (0.81) is as good as telemetry + spec: on unseen variants the specs add nothing once the counters are there. TabICL vs CatBoost +0.005 to +0.010, CIs around 0. Tables: `results/v12/summary.md`.
 
+### Few-shot tabletop physics from images (v14, quick run)
+
+Synthetic 2D puck arena (puck, central bumper, goal ring) rendered to 224×224 frames across 6 physics regimes (varying friction, mass, restitution, tilt). Frames enter as frozen DINOv2-small 2×2 quadrant-pooled patch features (PCA fit on training context) plus the push impulse; no ground-truth coordinates are given as input.
+- Few-shot 1-step dynamics (n = 10 to 80 transitions): TabICL reaches 0.107 mean position error at n = 80 vs GP 0.119, Ridge 0.151, CatBoost 0.183, MLP 0.251 (persistence 0.197).
+- Physics-shift transfer (4 source regimes in context → unseen regime, no retraining): TabICL transfer wins at every step (n = 5: 0.127 vs CatBoost pooled 0.154, TabICL target-only 0.332; n = 40: 0.100 vs CatBoost 0.141, MLP 0.210).
+- Caveat: quick run on synthetic frames; in open-loop 5-step latent rollouts without transfer all models still drift (TabICL step-5 error 0.243). Tables: `results/v14/summary.md`.
+
+### Visual defect detection on product photos (MVTec AD, v15)
+
+Public MVTec AD subset (1,083 photos across 8 categories: bottle, cable, capsule, hazelnut, metal nut, pill, wood, zipper). Zero-shot anomaly detection given only `k_ref` intact reference photos and zero defect photos of the target category.
+- Unsupervised DINOv2 16×16 patch cosine distances (top-5 patches) reach 0.951 mean ROC-AUC at `k_ref = 4` (bottle 1.000, metal nut 0.989, hazelnut 0.986) and 0.964 at `k_ref = 16`, beating global CLS pooling (0.838 at `k_ref = 4`).
+- Cross-category transfer with TabICL (0.924) and CatBoost (0.908) does not beat the unsupervised patch distance: when the task is pure visual anomaly detection, DINOv2 patches alone are stronger and a tabular model on top adds nothing. Tables: `results/v15/summary.md`.
+
+### Bayesian optimization: TabICL quantiles vs Gaussian processes (v16)
+
+![bayesian optimization benchmark](results/v16/bo_benchmark.png)
+
+Pool-based sequential optimization over three engineering datasets (UCI Concrete, 1,005 mixtures, 8D; UCI Yacht drag, 308 hulls, 6D; NASA Airfoil noise, 1,503 runs, 5D), 5 seeds each, starting from 5 random trials up to 30. TabICL computes non-parametric Expected Improvement directly over its 19 predicted quantiles (0.05–0.95); Gaussian Process uses a Matérn-5/2 ARD kernel with analytical EI; CatBoost uses a 5-model bootstrap ensemble. Metric: normalized simple regret (0.000 = global optimum in pool found).
+- Concrete (n = 30): TabICL 0.000 (5/5 seeds found the exact optimum) vs CatBoost 0.048, GP 0.063, Random 0.138.
+- Yacht (n = 30): TabICL 0.0000 (5/5 seeds) vs GP 0.0001, CatBoost 0.0005, Random 0.0018.
+- Airfoil (n = 30): smooth low-dimensional physics favours GP (0.000) over TabICL (0.015), CatBoost (0.052) and Random (0.237).
+- Concrete transfer BO (3 binder families in context → unseen family, 3 to 23 trials, 4 families × 5 seeds): TabICL transfer leads at every step (n = 5: 0.095 vs CatBoost transfer 0.129, TabICL scratch 0.203, GP 0.302; n = 23: 0.0027 vs CatBoost transfer 0.0096, GP 0.0333). Tables: `results/v16/summary.md`.
+
 ## Next
 - LLM agents on top (open models via vLLM on Modal): mapping a messy plant export onto the schema, spotting corrupted historical products, proposing features that are kept only if they help on held-out products. First small run done, larger run pending.
 - Distilling the TabICL setup into a small CatBoost model for fast prediction. First numbers: same error as the teacher at ~50–70 ms per 1k rows instead of ~2 min.
@@ -93,6 +116,9 @@ uv run python scripts/get_tudobonus.py && uv run python scripts/run_v10_tudobonu
 uv run python scripts/get_sf311.py --meta --images 10000 && uv run python scripts/run_v11_sf311.py --embed && uv run python scripts/run_v11_sf311.py
 uv run python scripts/get_backblaze.py && uv run python scripts/run_v13_backblaze.py   # needs the quarterly ZIPs in data/raw/backblaze
 uv run python scripts/run_v12_scania.py       # needs SCANIA Component X CSVs in data/raw/scania
+uv run python scripts/run_v14_world_model.py --quick  # DINOv2 + TabICL physics world model
+uv run python scripts/run_v15_patch_anomalies.py      # MVTec AD DINOv2 patch anomalies
+uv run python scripts/run_v16_bo.py           # Bayesian optimization (Concrete, Yacht, Airfoil)
 uv run modal run --detach modal_app.py::v7    # full run on Modal
 uv run python scripts/make_figures.py
 uv run ruff check . && uv run pytest
