@@ -169,9 +169,9 @@ def _write_summary(exp1: pd.DataFrame, exp2: pd.DataFrame) -> None:
     )
 
     md = [
-        "# v16 — Bayesian Optimization: TabICL Quantile EI vs. Gaussian Process vs. CatBoost",
+        "# v16: Bayesian Optimization: TabICL Quantile EI vs. Gaussian Process vs. CatBoost",
         "",
-        "Metric: **Normalized Simple Regret** `(y_opt - best_y) / (y_opt - y_min)` — "
+        "Metric: **Normalized Simple Regret** `(y_opt - best_y) / (y_opt - y_min)`, "
         "**lower is better** (0.000 = global optimum found).",
         "",
         "## Experiment 1: From-Scratch BO on 3 Engineering Benchmarks",

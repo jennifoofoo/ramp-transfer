@@ -1,4 +1,4 @@
-"""v4 experiments: pre-batch-1 neighbor selection + abstention, library_size curve, and first-batch selection.
+"""v4 experiments: pre-batch-1 neighbor selection + abstention, library size, and first-batch selection.
 
 Quick CPU check:  uv run python scripts/run_v4.py --quick
 Full single job:  uv run python scripts/run_v4.py --job neighbors:steelbench:carbon_steel
@@ -386,7 +386,7 @@ def report(out: Path = OUT) -> None:
         fig.savefig(out / "neighbors_synth.png", dpi=150)
         plt.close(fig)
 
-    # 3. Library size curve plot
+    # 3. Library size plot
     library_size_files = sorted(out.glob("library_size_steel_*.csv"))
     if library_size_files:
         mdf = pd.concat((pd.read_csv(p) for p in library_size_files), ignore_index=True)

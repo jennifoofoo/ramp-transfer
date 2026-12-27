@@ -29,12 +29,6 @@ def _line(ax, x, y, color, label, **kw):
     ax.plot(x, y, marker="o", lw=2.4, ms=6, color=color, label=label, **kw)
 
 
-def _gain(ax, x, y_from, y_to, what, text_dx=0.25):
-    ax.annotate("", xy=(x, y_to), xytext=(x, y_from), arrowprops={"arrowstyle": "->", "color": BLUE, "lw": 1.8})
-    txt = f"−{(1 - y_to / y_from) * 100:.0f} % error\n{what}"
-    ax.text(x + text_dx, (y_from + y_to) / 2, txt, color=BLUE, weight="bold", va="center")
-
-
 def hero() -> None:
     pt = pd.read_csv(R / "v5" / "summary_pharma_transfer.csv")
     pt = pt[pt["method"] == "tabicl_transfer"]
@@ -53,10 +47,7 @@ def hero() -> None:
         _line(ax, g["n"], g["rmse_norm"], c, lab)
     g = pt[pt["variant"] == "adaptive"].sort_values("n")
     _line(ax, g["n"], g["rmse_norm"], BLUE, "selected context")
-    y0 = pt[(pt["variant"] == "none") & (pt["n"] == 1)]["rmse_norm"].iloc[0]
-    y1 = g[g["n"] == 1]["rmse_norm"].iloc[0]
-    _gain(ax, 1, y0, y1, "from related products")
-    ax.set_title("Pharma plant: new product, first batches")
+    ax.set_title("Pharma: first batches of a new product")
     ax.set_xlabel("trial batches of the new product")
     ax.set_ylabel("error (RMSE / target sd)")
     ax.legend(loc="upper right", fontsize=9)
@@ -69,15 +60,7 @@ def hero() -> None:
     s = s.sort_values("n")
     _line(ax, v["n"], v["rmse_norm"], ORANGE, "TabICL, raw features, all history")
     _line(ax, s["n"], s["rmse_norm"], BLUE, "metallurgy features + selected context")
-    _gain(
-        ax,
-        0,
-        v[v["n"] == 0]["rmse_norm"].iloc[0],
-        s[s["n"] == 0]["rmse_norm"].iloc[0],
-        "vs raw + all history",
-        text_dx=0.9,
-    )
-    ax.set_title("Steel grades: before and after the first heats")
+    ax.set_title("Steel: first heats of a new family")
     ax.set_xlabel("trial batches of the new grade")
     ax.legend(loc="upper right", fontsize=9)
 
@@ -86,10 +69,7 @@ def hero() -> None:
     b = m6[(m6["n"] == 0) & (m6["mode"] == "adaptive")].sort_values("M")
     _line(ax, a["library_size"], a["rmse_norm"], BLUE, "steel (SteelBench)")
     _line(ax, b["M"], b["rmse_norm"], GREEN, "pharma")
-    for d, x, y in [(a, "library_size", "rmse_norm"), (b, "M", "rmse_norm")]:
-        first, last = d.iloc[0], d.iloc[-1]
-        ax.text(last[x] - 0.3, last[y] + 0.06, f"−{(1 - last[y] / first[y]) * 100:.0f} %", weight="bold", ha="right")
-    ax.set_title("More historical products, better cold start")
+    ax.set_title("Error at n=0 vs number of historical products")
     ax.set_xlabel("historical products in the library")
     ax.set_ylabel("error before the first batch")
     ax.legend(fontsize=9)
@@ -98,7 +78,7 @@ def hero() -> None:
     plt.close(fig)
 
 
-def safety() -> None:
+def intervals() -> None:
     ab = pd.read_csv(R / "v5" / "summary_abstention.csv")
     rel = pd.read_csv(R / "v6" / "summary_threshold.csv")
     fig, axes = plt.subplots(1, 3, figsize=(17, 4.6))
@@ -130,7 +110,7 @@ def safety() -> None:
             label=lab,
         )
     ax.axhline(0.8, ls="--", color="k", lw=1)
-    ax.text(1.45, 0.805, "promised 80 %", ha="right", va="bottom", fontsize=9)
+    ax.text(1.45, 0.805, "nominal 80 %", ha="right", va="bottom", fontsize=9)
     ax.set_ylim(0.6, 0.92)
     ax.set_xticks(range(2), labels)
     ax.set_title("Do the 80 % intervals hold? (n=5)")
@@ -173,7 +153,7 @@ def agents() -> None:
     for ax, (exp, n, title, base) in zip(
         axes,
         [
-            ("a1", 0, "A1 onboarding a scrambled plant export (n=0)", ["oracle", "naive"]),
+            ("a1", 0, "A1 scrambled column names (n=0)", ["oracle", "naive"]),
             ("a2", 0, "A2 finding corrupted history (n=0)", ["clean", "no_cleaning", "mmd_abstain", "rule"]),
             ("a4", 3, "A3/A4 LLM-proposed features (n=3)", ["raw", "physics"]),
         ],
@@ -196,6 +176,6 @@ def agents() -> None:
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     hero()
-    safety()
+    intervals()
     agents()
     print("figures ->", OUT)
