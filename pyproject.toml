@@ -1,7 +1,7 @@
 [project]
 name = "ramp-transfer"
 version = "0.1.0"
-description = "Add your description here"
+description = "Small experiments on in-context transfer with TabICL"
 readme = "README.md"
 authors = [
     { name = "jennifer nikolovic", email = "jennifer.nikolovic@outlook.de" }

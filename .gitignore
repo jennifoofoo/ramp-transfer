@@ -10,3 +10,4 @@ catboost_info/
 results/*_quick/
 results/*/partial/
 results/*/partial_*.pkl
+results/*/summary.md
