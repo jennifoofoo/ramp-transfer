@@ -47,7 +47,7 @@ def test_oracle_beats_or_matches_worst_neighbor():
 def test_steelbench_loader_and_grouped_split():
     df = steelbench.load_steelbench()
     fams = steelbench.target_families(df)
-    assert len(fams) >= 10
+    assert len(fams) == 8  # families with >= 30 rows once duplicates are dropped
     for f in fams[:3]:
         src, tgt = steelbench.split_family(df, f)
         assert f not in set(src["family"])
@@ -56,3 +56,9 @@ def test_steelbench_loader_and_grouped_split():
         assert set(te).isdisjoint(tr)
         if tgt["grade_id"].nunique() >= 10:
             assert set(tgt.iloc[te]["grade_id"]).isdisjoint(set(tgt.iloc[tr]["grade_id"]))
+
+
+@pytest.mark.skipif(not steelbench.PATH.exists(), reason="steelbench data not downloaded")
+def test_steelbench_has_no_duplicate_rows():
+    df = steelbench.load_steelbench()
+    assert not df.duplicated([*steelbench.FEATURES, "y"]).any()

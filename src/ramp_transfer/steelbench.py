@@ -14,7 +14,7 @@ MIN_SOURCE_ROWS = 10
 
 def load_steelbench(path: Path | None = None, target_col: str = "tensile_strength") -> pd.DataFrame:
     df = pd.read_csv(PATH if path is None else path)
-    df = df[df[target_col].notna()].copy().reset_index(drop=True)
+    df = df[df[target_col].notna()].drop_duplicates([*FEATURES, target_col]).reset_index(drop=True)
     df["y"] = df[target_col].astype(float)
     df["family"] = df["steel_family"].astype(str)
     fams = sorted(df["family"].unique())
