@@ -130,7 +130,7 @@ def run_threshold(dataset: str, target_family: str, quick: bool, out: Path) -> P
         y_te = test["y"].to_numpy(float)
         scale = float(y_te.std()) or 1.0
         ranking = rank_neighbors(src, tgt.iloc[pool_idx], phys_feats, metric="mmd")
-        # Leak-free lower spec threshold derived only from source neighbors (or USP-like 88% for Pharma)
+        # Lower spec threshold derived only from source neighbors (or USP-like 88% for Pharma)
         top_src = select_neighbors(src, ranking, k=3)
         spec_min = 88.0 if dataset == "pharma" else float(np.quantile(top_src["y"].to_numpy(float), 0.25))
 

@@ -1,4 +1,4 @@
-"""v11: do reporter photos predict a wasted crew trip? SF 311 street and sidewalk cleaning, 2025.
+"""v11: do reporter photos predict 'no work needed'? SF 311 street and sidewalk cleaning, 2025.
 
 Target y_no_work: crew closed the request as "No Work Needed" / "Unable to Locate" (vs "Resolved").
 Methods: rule (no-work rate per request detail x neighbourhood from all earlier labelled requests, incl. those
@@ -93,7 +93,7 @@ def report(n_img: int, n_all: int) -> None:
     cls, pr = pd.read_csv(OUT / "cls.csv"), pd.read_csv(OUT / "pairs.csv")
     agg = cls.sort_values(["split", "auc"])[["split", "method", "auc", "within_detail_auc", "n_train", "n_pool",
                                              "n_test", "pos"]]
-    md = ["# v11: do reporter photos predict a wasted crew trip? (SF 311 street cleaning 2025)", "",
+    md = ["# v11: do reporter photos predict \"no work needed\"? (SF 311 street cleaning 2025)", "",
           f"{n_img} requests with a downloaded photo (DINOv2-small embedding), {n_all} labelled requests in total "
           "(rule and tab_all also use requests without a downloaded photo). within_detail_auc = mean AUC inside a "
           "request detail (e.g. 'Bulky Items'). new_area AUC is on pooled out-of-fold predictions.", "",

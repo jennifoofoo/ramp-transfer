@@ -97,8 +97,8 @@ def intervals() -> None:
 
     ax = axes[1]
     systems = [
-        ("tabicl_raw", ORANGE, "raw TabICL quantiles"),
-        ("tabicl_cvplus", BLUE, "TabICL + CV+"),
+        ("tabicl_raw", ORANGE, "TabICL as is"),
+        ("tabicl_cvplus", BLUE, "selected context + CV+"),
     ]
     for i, (sys_, c, lab) in enumerate(systems):
         g = rel[(rel["system"] == sys_) & (rel["n"] == 5)]
@@ -120,9 +120,9 @@ def intervals() -> None:
     ax = axes[2]
     g = rel[(rel["dataset"] == "pharma") & (rel["n"] == 5)].set_index("system")
     names = {
-        "tabicl_raw": "TabICL raw",
-        "catboost_cvplus": "CatBoost + CV+",
-        "tabicl_cvplus": "TabICL + CV+",
+        "tabicl_raw": "TabICL as is",
+        "catboost_cvplus": "CatBoost,\nselected context\n+ CV+",
+        "tabicl_cvplus": "TabICL,\nselected context\n+ CV+",
     }
     cols = [ORANGE, GREY, BLUE]
     x = range(len(names))

@@ -78,7 +78,7 @@ def split_family(
 
 
 def grouped_test_idx(target: pd.DataFrame, frac: float = 0.3, seed: int = 0) -> np.ndarray:
-    """Hold out whole API-lot groups so batches from the same raw API lot never cross train/test."""
+    """Hold out whole API-lot groups so batches from one lot stay together (row split if a product has < 4 lots)."""
     rng = np.random.default_rng(seed)
     lots = target["api_lot"].unique()
     if len(lots) < 4:

@@ -1,4 +1,4 @@
-"""2D visual tabletop physics world + DINOv2 latent extraction for Few-Shot World Model tests (v14)."""
+"""Rendered 2D puck world and DINOv2 features for v14."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def render_frame(x: float, y: float, size: int = 224) -> Image.Image:
         draw.line([(g, pad), (g, size - pad)], fill=(224, 220, 212), width=1)
         draw.line([(pad, g), (size - pad, g)], fill=(224, 220, 212), width=1)
 
-    # Goal zone (soft emerald ring)
+    # Goal zone (green ring)
     gx, gy, gr = int(GOAL_POS[0] * size), int(GOAL_POS[1] * size), int(GOAL_R * size)
     draw.ellipse([gx - gr, gy - gr, gx + gr, gy + gr], fill=(212, 236, 222), outline=(66, 153, 108), width=3)
 

@@ -1,4 +1,4 @@
-"""v14: Few-Shot In-Context World Model on frozen DINOv2 latents (TabICL vs MLP vs GP vs CatBoost vs Ridge)."""
+"""v14: predicting a toy 2D puck from frozen DINOv2 latents (TabICL vs MLP vs GP vs CatBoost vs Ridge)."""
 
 from __future__ import annotations
 
@@ -174,7 +174,7 @@ def _prepare_latent_features(
 
 
 def run_exp1_few_shot(df: pd.DataFrame, emb: dict[str, np.ndarray], quick: bool) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Exp 1: Few-Shot World Model from scratch (pixels via DINOv2 + action -> next position & next latent)."""
+    """Exp 1: from scratch (pixels via DINOv2 + action -> next position & next latent)."""
     ns = [5, 10, 20, 40, 80] if quick else [5, 10, 20, 40, 80, 160]
     seeds = [0, 1, 2] if quick else [0, 1, 2, 3, 4]
     methods = ["ridge", "mlp", "gp", "catboost", "tabicl"]
@@ -480,7 +480,7 @@ def _make_plots(exp1: pd.DataFrame, exp2: pd.DataFrame, exp3: pd.DataFrame, vis:
         if len(g):
             ls = "--" if m == "persistence" else "-"
             ax.plot(g.index, g.values, marker="o", lw=2.2 if m == "tabicl" else 1.6, ls=ls, color=palette[m], label=m)
-    ax.set_title("Exp 1: Few-Shot World Model (DINOv2 pixels + action)")
+    ax.set_title("Exp 1: puck position (DINOv2 pixels + action)")
     ax.set_xlabel("Observed transitions n (new physics world)")
     ax.set_ylabel("Next-position error (arena units, lower = better)")
     ax.grid(alpha=0.25)
@@ -512,7 +512,7 @@ def _make_plots(exp1: pd.DataFrame, exp2: pd.DataFrame, exp3: pd.DataFrame, vis:
 
     fig, axes = plt.subplots(1, 3, figsize=(13.0, 4.2))
     axes[0].imshow(frame)
-    axes[0].set_title("Real tabletop frame (t = 0)")
+    axes[0].set_title("Rendered frame (t = 0)")
     axes[0].axis("off")
 
     axes[1].imshow(pca_img, interpolation="nearest")
@@ -557,9 +557,9 @@ def _df_md(df: pd.DataFrame) -> str:
 
 
 def _write_summary(exp1: pd.DataFrame, gvs: pd.DataFrame, exp2: pd.DataFrame, exp3: pd.DataFrame) -> None:
-    lines = ["# v14: Few-Shot In-Context World Model (DINOv2 + TabICL)\n"]
+    lines = ["# v14: toy puck prediction (DINOv2 + TabICL)\n"]
 
-    lines.append("## Exp 1: Few-Shot World Model from Scratch (mean position error, lower = better)\n")
+    lines.append("## Exp 1: From Scratch (mean position error, lower = better)\n")
     piv1 = exp1.pivot_table(index="n", columns="method", values="dist_err", aggfunc="mean")
     cols1 = [c for c in ["persistence", "ridge", "mlp", "catboost", "gp", "tabicl"] if c in piv1.columns]
     lines.append(_df_md(piv1[cols1].round(4)))
@@ -597,7 +597,7 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     df, emb = _build_or_load_dataset(quick=args.quick)
 
-    print("Running Exp 1 (Few-Shot World Model + Global vs Spatial)...", flush=True)
+    print("Running Exp 1 ( Global vs Spatial)...", flush=True)
     exp1, gvs = run_exp1_few_shot(df, emb, quick=args.quick)
     exp1.to_csv(OUT_DIR / "exp1_few_shot.csv", index=False)
     gvs.to_csv(OUT_DIR / "exp1_global_vs_spatial.csv", index=False)

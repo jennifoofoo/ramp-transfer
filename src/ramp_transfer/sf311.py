@@ -1,6 +1,6 @@
 """SF 311 street and sidewalk cleaning requests with a reporter photo (DataSF vw6y-z8j6, public domain).
 
-Decision: is a crew trip needed? y_no_work = 1 if the crew closed it as "No Work Needed" / "Unable to Locate",
+Target: y_no_work = 1 if the crew closed it as "No Work Needed" / "Unable to Locate",
 0 if "Resolved". Features are known when the request comes in: category, location, time and the number of
 earlier requests on the same street (intake-time volume). Closure time and crew notes are never used.
 """

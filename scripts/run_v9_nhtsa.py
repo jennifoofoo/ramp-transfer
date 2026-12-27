@@ -1,4 +1,4 @@
-"""v9 (Track C): recall early warning for new model years from NHTSA complaints (text + structured fields).
+"""v9: recall early warning for new model years from NHTSA complaints (text + structured fields).
 
 For each held-out model year: context = complaints whose 365-day label is known before its first complaint,
 with or without predecessor years of the same model line; test = its complaints in the first 3 years.
@@ -163,7 +163,7 @@ def report(out: Path = OUT_DEFAULT) -> None:
                                     ap_mean=("ap", "mean"), within_group_auc=("within_group_auc", "median"),
                                     n_targets=("target", "nunique")).reset_index().sort_values("auc_median")
     pos = cls.drop_duplicates("target")[["pos_rate", "n_test"]].mean()
-    md = ["# v9 / Track C: NHTSA recall early warning for new model years", "",
+    md = ["# v9: NHTSA recall early warning for new model years", "",
           f"{cls['target'].nunique()} held-out model years, mean test positive rate {pos['pos_rate']:.3f}, "
           f"mean test size {pos['n_test']:.0f}. AP = average precision (base rate = positive rate).", "",
           _fmt(agg), ""]

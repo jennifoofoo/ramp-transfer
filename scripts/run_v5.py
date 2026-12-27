@@ -1,4 +1,4 @@
-"""v5 experiments: Pharma real factory data, cross-domain abstention, leak-free conformal, adaptive + weighted CatBoost.
+"""v5 experiments: pharma data, abstention, conformal intervals, weighted CatBoost.
 
 Quick CPU run:   uv run python scripts/run_v5.py --quick
 Single job:      uv run python scripts/run_v5.py --job pharma:code_17
@@ -232,7 +232,7 @@ def run_abstention_stress(dataset: str, target_family: str, quick: bool, out: Pa
 
 
 def run_conformal_eval(dataset: str, target_family: str, quick: bool, out: Path) -> Path:
-    """Step 3: leak-free 80 % interval calibration (raw TabICL vs CV+ conformal vs GP)."""
+    """Step 3: 80 % interval calibration (raw TabICL vs CV+ conformal vs GP)."""
     path = out / f"conformal_{dataset}_{target_family}.csv"
     if path.exists():
         return path
@@ -523,7 +523,7 @@ def report(out: Path = OUT_DEFAULT) -> None:
         fig.savefig(out / "abstention_stress.png", dpi=150)
         plt.close(fig)
 
-    # 3. Leak-free conformal intervals
+    # 3. Conformal intervals
     cf = _concat(out, "conformal_*.csv")
     if len(cf):
         s = (

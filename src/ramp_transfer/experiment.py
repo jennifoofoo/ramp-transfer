@@ -112,7 +112,7 @@ def run(cfg: Config, verbose: bool = True) -> pd.DataFrame:
 
 
 def decide(df: pd.DataFrame, keys: tuple[str, ...] = ("rho", "n"), nominal: float = 1 - ALPHA) -> pd.DataFrame:
-    """Spec decision rule per group: transfer (D) and gated (H) vs. target-only and the strong baselines."""
+    """Compare per group: transfer (D) and gated (H) vs. target-only and the strong baselines."""
     k = list(keys)
     med = df.groupby([*k, "method"])["rmse_norm"].median().unstack("method")
     cov = df.groupby([*k, "method"])["cov_conformal"].mean().unstack("method")

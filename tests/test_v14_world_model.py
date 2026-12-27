@@ -1,4 +1,4 @@
-"""Unit tests for v14 visual tabletop physics world model."""
+"""Tests for the v14 puck world."""
 
 import numpy as np
 

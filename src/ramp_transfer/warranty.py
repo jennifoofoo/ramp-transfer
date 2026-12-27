@@ -104,7 +104,7 @@ def eligible_devices(cases: pd.DataFrame, min_cases: int) -> list[str]:
 
 
 def late_launches(cases: pd.DataFrame, after: str = "2018-03-01", min_cases: int = 80) -> list[str]:
-    """Device types whose first case is after `after`: real launches inside the log."""
+    """Device types whose first case is after `after`."""
     first = cases.groupby("device")["t0"].min()
     vc = cases["device"].value_counts()
     return [d for d in first[first > pd.Timestamp(after)].index if vc[d] >= min_cases]

@@ -1,7 +1,7 @@
-"""v8 (Track C): strict temporal device-type cold start on the sp2020 repair log.
+"""v8: strict temporal device-type cold start on the sp2020 repair log.
 
 E1 cold-start learning curve vs strong baselines, E2 shortcut audit (servicepoint), E3 cycle-time intervals,
-E4 selective automation (traffic light), E5 service targets. One job per held-out device type.
+E4 selective prediction, E5 service targets. One job per held-out device type.
 
 Quick CPU run:   uv run python scripts/run_v8_warranty.py --quick
 Single device:   uv run python scripts/run_v8_warranty.py --job AB52
@@ -278,7 +278,7 @@ def _fmt(df: pd.DataFrame) -> str:
 
 def report(out: Path = OUT_DEFAULT) -> None:
     cls, pairs, reg, sel, onl = (_load(out, p) for p in ["cls", "pairs", "reg", "sel", "online"])
-    md = ["# v8 / Track C: sp2020 strict cold start", ""]
+    md = ["# v8: sp2020 strict cold start", ""]
     if len(cls):
         full = cls[cls["variant"].isin(["full", "no_sp"])]
         main = full[full["target"].isin(MAIN_TARGETS)]

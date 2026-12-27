@@ -29,18 +29,18 @@ METHODS = [
 ]
 EXTRA_METHODS = ["tabpfn_transfer"]  # needs a TabPFN licence token, run locally
 LABELS = {
-    "gbm_target": "A: Gradient Boosting, nur Ziel",
-    "gp_target": "B: GP, nur Ziel",
-    "tabicl_target": "C: TabICL, nur Ziel",
-    "tabicl_transfer": "D: TabICL + Nachbarn im Kontext",
-    "gbm_pooled": "E: Gradient Boosting gepoolt",
-    "delta_gp": "F: Korrekturmodell (Quelle + GP auf Residuen)",
-    "gp_pooled": "G: GP gepoolt (Multi-Task)",
-    "tabicl_gated": "H: TabICL mit Schutzschalter",
-    "catboost_target": "I: CatBoost, nur Ziel",
-    "catboost_pooled": "J: CatBoost gepoolt",
-    "catboost_weighted": "L: CatBoost gepoolt (Ziel hochgewichtet)",
-    "tabpfn_transfer": "K: TabPFN + Nachbarn im Kontext",
+    "gbm_target": "A: gradient boosting, target only",
+    "gp_target": "B: GP, target only",
+    "tabicl_target": "C: TabICL, target only",
+    "tabicl_transfer": "D: TabICL + neighbours in context",
+    "gbm_pooled": "E: gradient boosting, pooled",
+    "delta_gp": "F: correction model (source + GP on residuals)",
+    "gp_pooled": "G: GP, pooled (multi-task)",
+    "tabicl_gated": "H: TabICL, gated",
+    "catboost_target": "I: CatBoost, target only",
+    "catboost_pooled": "J: CatBoost, pooled",
+    "catboost_weighted": "L: CatBoost, pooled (target upweighted)",
+    "tabpfn_transfer": "K: TabPFN + neighbours in context",
 }
 NO_CONFORMAL = {"tabicl_gated"}  # too expensive to wrap in CV+
 ALPHA = 0.2  # 80 % intervals

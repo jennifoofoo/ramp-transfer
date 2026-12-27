@@ -83,12 +83,12 @@ def threshold_metrics(
             "oos_caught_rate": float("nan"),
         }
     y_f = y_true[finite]
-    released = lo[finite] >= spec_min
+    accepted = lo[finite] >= spec_min
     oos = y_f < spec_min
-    n_rel = int(np.sum(released))
+    n_acc = int(np.sum(accepted))
     n_oos = int(np.sum(oos))
     return {
-        "accept_rate": float(np.mean(released)),
-        "false_accept_rate": float(np.mean(oos[released])) if n_rel > 0 else 0.0,
-        "oos_caught_rate": float(np.mean(~released[oos])) if n_oos > 0 else float("nan"),
+        "accept_rate": float(np.mean(accepted)),
+        "false_accept_rate": float(np.mean(oos[accepted])) if n_acc > 0 else 0.0,
+        "oos_caught_rate": float(np.mean(~accepted[oos])) if n_oos > 0 else float("nan"),
     }

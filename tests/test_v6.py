@@ -32,14 +32,14 @@ def test_pharma_physics_features():
 
 def test_threshold_metrics():
     y = np.array([85.0, 87.0, 90.0, 92.0, 95.0])
-    # Conservative lower bounds: only releases the two highest (both in-spec >= 88)
+    # Conservative lower bounds: only accepts the two highest (both in-spec >= 88)
     lo_safe = np.array([82.0, 84.0, 86.0, 89.0, 91.0])
     m_safe = threshold_metrics(y, lo_safe, spec_min=88.0)
     assert m_safe["accept_rate"] == pytest.approx(0.4)
     assert m_safe["false_accept_rate"] == pytest.approx(0.0)
     assert m_safe["oos_caught_rate"] == pytest.approx(1.0)
 
-    # Overconfident lower bounds: releases an out-of-spec batch (87.0 < 88.0)
+    # Overconfident lower bounds: accepts an out-of-spec batch (87.0 < 88.0)
     lo_risky = np.array([82.0, 88.5, 89.0, 90.0, 92.0])
     m_risky = threshold_metrics(y, lo_risky, spec_min=88.0)
     assert m_risky["false_accept_rate"] == pytest.approx(0.25)
