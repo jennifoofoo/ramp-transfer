@@ -28,6 +28,7 @@ METHODS = [
     "catboost_weighted",
 ]
 EXTRA_METHODS = ["tabpfn_transfer"]  # needs a TabPFN licence token, run locally
+BASELINES = ["source_mean", "target_mean", "shrunk_mean"]  # ignore all features
 LABELS = {
     "gbm_target": "A: gradient boosting, target only",
     "gp_target": "B: GP, target only",
@@ -58,6 +59,20 @@ def _nan(n: int) -> np.ndarray:
 
 def _mean_only(train: pd.DataFrame, n_test: int) -> Prediction:
     return np.full(n_test, train["y"].mean()), _nan(n_test), _nan(n_test)
+
+
+def _baseline(method: str, source: pd.DataFrame, train: pd.DataFrame) -> float:
+    groups = source.groupby("process")["y"]
+    prior, n = groups.mean().mean(), len(train)
+    if method == "source_mean" or (n == 0 and method == "shrunk_mean"):
+        return prior
+    if method == "target_mean":
+        return train["y"].mean()
+    # weight from the source products only: spread between products vs noise within one
+    between = groups.mean().var()
+    within = groups.var().mean()
+    w = n * between / (n * between + within)
+    return w * train["y"].mean() + (1 - w) * prior
 
 
 def _pooled_frame(df: pd.DataFrame, features: list[str], process_ids: list[int]) -> np.ndarray:
@@ -142,6 +157,9 @@ def fit_predict(
     n, n_test = len(train), len(test)
     x_tr, y_tr = train[features].to_numpy(float), train["y"].to_numpy(float)
     x_te = test[features].to_numpy(float)
+
+    if method in BASELINES:
+        return np.full(n_test, _baseline(method, source, train)), _nan(n_test), _nan(n_test)
 
     if method == "gbm_target":
         if n < 5:

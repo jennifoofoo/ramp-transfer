@@ -4,10 +4,11 @@ I'm trying out when data from related products helps to predict a new one, mostl
 
 ## Notes by version
 
-- v1-v6 (concrete, pharma, SteelBench): history from related products helps on the first few batches. Clearest on concrete, about 50-70% lower error on the first 1 to 5 batches. On pharma the error is ~27% lower after one batch, but still only about as good as predicting the product's average, so the model may just pick up the usual level. Steel is noisy, a bit better with history but still no better than the average. The steel runs also had duplicate rows in the data. The loader drops them now, but I haven't rerun v4-v6 yet.
+- v1-v6 (concrete, pharma, SteelBench): history from related products helps on the first few batches. Clearest on concrete, about 50-70% lower error on the first 1 to 5 batches. On pharma the error is ~27% lower after one batch, but still only about as good as predicting the product's average (see v17). Steel is noisy, a bit better with history but still no better than the average. The steel runs also had duplicate rows in the data. The loader drops them now, but I haven't rerun v4-v6 yet.
 - v8-v13 (sp2020, NHTSA, TudoBonus, SF 311, Backblaze, SCANIA): telemetry and object photos beat simple rules, complaint text and street photos don't. TabICL and CatBoost are basically tied on the big telemetry tables.
 - v14-v15 (DINOv2 + TabICL): on a toy 2D puck task TabICL beats CatBoost and MLP from n=10 on. Up to n=20 simply assuming that nothing moves is as good or better. On MVTec photos plain DINOv2 patch distances already get 0.95 AUC from 4 normal photos, TabICL on top doesn't help.
 - v16 (Bayesian optimization): EI over TabICL's quantiles beats Gaussian processes on Concrete, is about even on Yacht and loses on Airfoil. With the other concrete families as context it usually needs a few trials less, but not for cement only.
+- v17 (is it just the average?): on concrete no, the model really tells the mixes apart. On pharma mostly yes. Steel is somewhere in between.
 
 ![bayesian optimization](results/v16/bo_benchmark.png)
 
@@ -19,7 +20,6 @@ I'm trying out when data from related products helps to predict a new one, mostl
 
 ## Open questions
 
-- How much of the gain is just knowing the average of a product?
 - Neighbours are picked with features from the new product's training pool. Does it still work with only what is known before the first batch?
 - Does any of this carry over between process steps?
 
